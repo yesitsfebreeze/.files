@@ -61,6 +61,15 @@ Remote Login (sshd over the tailnet) -> tmux-mcp binary -> tmux plugins
 LAST, because the hooks generate shell init by running the tools the PATH
 step just installed. A failed package warns; the run continues.
 
+On Linux, linux_base first installs brew's apt prerequisites and builds
+the tmux fork from ~/dev/tmux into ~/.local/bin; then Homebrew
+(/home/linuxbrew) runs the same Brewfile as macOS. Under WSL it adds
+wsl_host (appendWindowsPath off, WezTerm via winget), and every deploy
+copies wezterm.lua to the Windows profile (wsl_wezterm). machines.txt has
+the Windows story. TRAP: the script defines install(), which shadows
+/usr/bin/install — call `command install`, or the call recurses into the
+whole --install (it did: a fork-bomb of apt runs every ~18 s).
+
 ## hooks/ (repo root)
 
 - install-shell-env.sh — appends the shared cockpit environment loader to

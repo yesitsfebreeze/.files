@@ -39,9 +39,9 @@ brew "just"
 brew "lazygit"
 brew "pass"
 
-cask "font-caskaydia-cove-nerd-font"
+cask "font-caskaydia-cove-nerd-font" if OS.mac?  # Windows: dotfiles.sh wsl_host installs the font
 
 # remote access: the tailnet reaches this machine over sshd (Remote Login,
 # turned on by install.sh). The cask's pkg installer asks for sudo; the GUI
 # app cannot be a Tailscale SSH server, so plain sshd over the tailnet it is.
-cask "tailscale-app"
+cask "tailscale-app" if OS.mac?

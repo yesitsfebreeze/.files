@@ -11,6 +11,8 @@ $env.PATH = (
     | append [
         "/opt/homebrew/bin"
         "/opt/homebrew/sbin"
+        "/home/linuxbrew/.linuxbrew/bin"
+        "/home/linuxbrew/.linuxbrew/sbin"
         "/usr/local/bin"
         "/usr/bin"
         "/bin"

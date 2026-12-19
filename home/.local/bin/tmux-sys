@@ -42,28 +42,58 @@ sock=${TMUX%%,*} pid=${TMUX#*,}
 [ -z "$TMUX" ] || [ -S "$sock" ] || kill -USR1 "${pid%%,*}"
 
 state="${TMPDIR:-/tmp}/tmux-sys.net"
-iface=$(route -n get default 2> /dev/null | awk '/interface:/ { print $2 }')
 now=$(date +%s)
 
-gpucache="${TMPDIR:-/tmp}/tmux-sys.gpumax"
-limit=$(sysctl -n iogpu.wired_limit_mb 2> /dev/null)
-read -r climit gpumax 2> /dev/null < "$gpucache"
-if [ "$climit" != "$limit" ] || [ -z "$gpumax" ]; then
-    gpumax=$(echo 'import Metal; print(MTLCreateSystemDefaultDevice()!.recommendedMaxWorkingSetSize)' | swift - 2> /dev/null)
-    [ -n "$gpumax" ] && echo "$limit $gpumax" > "$gpucache"
+# Linux (WSL included) feeds the same awk below the same sections, read from
+# /proc, /sys and nvidia-smi instead of sysctl, vm_stat, ioreg and netstat:
+# memory is MemTotal - MemAvailable written as 1 KiB "pages", the disk is /,
+# the GPU is nvidia-smi's utilisation and used/total memory when it exists.
+if [ "$(uname -s)" = Darwin ]; then
+    iface=$(route -n get default 2> /dev/null | awk '/interface:/ { print $2 }')
+    gpucache="${TMPDIR:-/tmp}/tmux-sys.gpumax"
+    limit=$(sysctl -n iogpu.wired_limit_mb 2> /dev/null)
+    read -r climit gpumax 2> /dev/null < "$gpucache"
+    if [ "$climit" != "$limit" ] || [ -z "$gpumax" ]; then
+        gpumax=$(echo 'import Metal; print(MTLCreateSystemDefaultDevice()!.recommendedMaxWorkingSetSize)' | swift - 2> /dev/null)
+        [ -n "$gpumax" ] && echo "$limit $gpumax" > "$gpucache"
+    fi
+    sample() {
+        sysctl -n hw.ncpu hw.memsize
+        ps -A -o %cpu=
+        echo --vm
+        vm_stat
+        echo --gpu
+        ioreg -r -d 1 -c IOAccelerator | grep -o '"\(Device Utilization %\|In use system memory\)"=[0-9]*'
+        echo --disk
+        df -k /System/Volumes/Data
+        echo --net
+        [ -n "$iface" ] && netstat -ibn -I "$iface" | awk 'NR == 2 { print $7, $10 }'
+    }
+else
+    # Linux (WSL included) writes the same sections from /proc, /sys and
+    # nvidia-smi: memory is MemTotal - MemAvailable as 1 KiB "pages", the disk
+    # is /, the GPU is nvidia-smi's utilisation and used/total MiB if present.
+    iface=$(ip route show default 2> /dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit } }')
+    gpu=$(nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits 2> /dev/null | head -n1 | tr -d ' ')
+    gpumax=$(( ${gpu:+${gpu##*,}}0 * 1048576 / 10 ))
+    sample() {
+        nproc
+        awk '/^MemTotal:/ { print $2 * 1024 }' /proc/meminfo
+        ps -A -o %cpu=
+        echo --vm
+        echo 'Mach Virtual Memory Statistics: (page size of 1024 bytes)'
+        awk '/^MemTotal:/ { t = $2 } /^MemAvailable:/ { a = $2 } END { print "Pages active: " t - a "." }' /proc/meminfo
+        echo --gpu
+        [ -n "$gpu" ] && echo "$gpu" | awk -F, '{ print "\"Device Utilization %\"=" $1; print "\"In use system memory\"=" $2 * 1048576 }'
+        echo --disk
+        df -k /
+        echo --net
+        [ -n "$iface" ] && echo $(cat /sys/class/net/"$iface"/statistics/rx_bytes /sys/class/net/"$iface"/statistics/tx_bytes 2> /dev/null)
+    }
 fi
 
 {
-    sysctl -n hw.ncpu hw.memsize
-    ps -A -o %cpu=
-    echo --vm
-    vm_stat
-    echo --gpu
-    ioreg -r -d 1 -c IOAccelerator | grep -o '"\(Device Utilization %\|In use system memory\)"=[0-9]*'
-    echo --disk
-    df -k /System/Volumes/Data
-    echo --net
-    [ -n "$iface" ] && netstat -ibn -I "$iface" | awk 'NR == 2 { print $7, $10 }'
+    sample
     echo --prev
     cat "$state" 2> /dev/null
 } | awk -v now="$now" -v gpumax="${gpumax:-0}" -v iface="$iface" -v state="$state" '

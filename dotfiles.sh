@@ -94,37 +94,15 @@ adopt() {
 }
 
 # --- 0. PATH: everything below runs tools -------------------------------------
-if [ -x /opt/homebrew/bin/brew ]; then
-    eval "$(/opt/homebrew/bin/brew shellenv)"
-fi
-export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
-
-# --- the base a Linux/WSL box needs before the deploy can run its hooks -------
-# The hooks shell out to jq, nvim, tmux, zoxide, television (tv), nushell and
-# claude — a fresh distro has none of them, and Homebrew is a macOS path the
-# hooks do not read. So on Linux the distro package manager owns the everyday
-# tools, and the two with no package (nushell, television) come from their
-# GitHub releases into ~/.local/bin, which env.nu puts first on PATH.
-latest_tag() {
-    curl -fsSL --max-time 30 "https://api.github.com/repos/$1/releases/latest" \
-        | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1
+# Homebrew is the package manager on both hosts: /opt/homebrew on macOS,
+# /home/linuxbrew/.linuxbrew on Linux and WSL — one Brewfile, one tool set.
+brew_env() {
+    for _b in /opt/homebrew/bin/brew /home/linuxbrew/.linuxbrew/bin/brew; do
+        [ -x "$_b" ] && { eval "$("$_b" shellenv)"; break; }
+    done
+    export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 }
-
-# Install a release tarball's binary into ~/.local/bin.
-# $1 repo, $2 tag, $3 asset name, $4 binary path inside the extracted tree.
-release_bin() {
-    _tag=$2
-    _dir=$(mktemp -d)
-    if curl -fsSL --max-time 300 -o "$_dir/a.tgz" \
-            "https://github.com/$1/releases/download/$_tag/$3" \
-        && tar -xf "$_dir/a.tgz" -C "$_dir"; then
-        install -m 755 "$_dir/$4" "$HOME/.local/bin/" \
-            && log "installed $(basename "$4") $_tag"
-    else
-        warn "$1: could not install $_tag"
-    fi
-    rm -rf "$_dir"
-}
+brew_env
 
 # npm CLIs that the Windows host also installs. The /mnt/c interop PATH exposes those
 # shims, so `command -v` finds one — and it then dies, because the Windows codex has no
@@ -137,29 +115,116 @@ node_tool() {
     esac
 }
 
+# The tmux fork (yesitsfebreeze/tmux, branch personal) into ~/.local/bin: the
+# rounded per-pane frames (`pane-border-type`) exist only there, and apt's
+# tmux keeps the plain seams. Rebuilt only when the pull moved HEAD or no
+# binary is installed. A running server keeps its binary until it restarts.
+tmux_fork() {
+    _src=$HOME/dev/tmux
+    _old=$(git -C "$_src" rev-parse HEAD 2>/dev/null)
+    if [ -d "$_src/.git" ]; then
+        git -C "$_src" pull --ff-only --quiet || warn "tmux fork: pull failed"
+    else
+        git clone --quiet -b personal https://github.com/yesitsfebreeze/tmux "$_src" \
+            || { warn "tmux fork: clone failed"; return; }
+    fi
+    [ -x "$HOME/.local/bin/tmux" ] && [ "$_old" = "$(git -C "$_src" rev-parse HEAD)" ] && return
+    log "building the tmux fork"
+    (cd "$_src" && sh autogen.sh && ./configure -q --prefix="$HOME/.local" \
+        && make -s -j"$(nproc)" && command install -m 755 tmux "$HOME/.local/bin/tmux") >/dev/null 2>&1 \
+        && log "installed $("$HOME/.local/bin/tmux" -V)" || warn "tmux fork: build failed"
+}
+
+# --- WSL: Windows is only the window ------------------------------------------
+# Under WSL the whole environment runs in the distro; Windows runs WezTerm,
+# whose config is the same wezterm.lua (its Windows branch launches tmux-main
+# through wsl.exe). Detected by the kernel, not $WSL_DISTRO_NAME, which a
+# sudo or a cron run does not carry.
+is_wsl() { grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; }
+
+# The Windows profile dir as a WSL path. cmd.exe by full path (the Windows
+# PATH is not appended, see wsl_host) and from /mnt/c, since cmd refuses a
+# UNC working directory.
+win_home() {
+    _w=$(cd /mnt/c && /mnt/c/Windows/System32/cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r')
+    [ -n "$_w" ] && wslpath -u "$_w"
+}
+
+# Every deploy: wezterm.lua to %USERPROFILE%\.config\wezterm, where WezTerm on
+# Windows reads it.
+wsl_wezterm() {
+    _wh=$(win_home) || { warn "wezterm: no Windows profile dir"; return; }
+    [ -d "$_wh" ] || { warn "wezterm: no Windows profile dir"; return; }
+    mkdir -p "$_wh/.config/wezterm"
+    cp "$home_src/.config/wezterm/wezterm.lua" "$_wh/.config/wezterm/wezterm.lua" \
+        && printf '%s\n' "(windows) .config/wezterm/wezterm.lua"
+}
+
+# Once, at --install. TRAP: WSL appends every Windows PATH dir (57 here) to
+# the distro PATH, and each command lookup that misses walks them over 9P:
+# measured 132 ms per miss with them, 3 ms without. nushell looks commands up
+# as you type and in its hooks, which is the sluggish shell. Takes effect
+# after `wsl --shutdown`.
+wsl_host() {
+    if ! grep -q '^appendWindowsPath *= *false' /etc/wsl.conf 2>/dev/null; then
+        printf '\n[interop]\nappendWindowsPath = false\n' | sudo tee -a /etc/wsl.conf >/dev/null \
+            && warn "WSL: Windows PATH dropped — run 'wsl --shutdown' in Windows, then reopen WezTerm"
+    fi
+    # WezTerm NIGHTLY, as on macOS: wezterm.lua sets options the 2024 stable
+    # rejects (macos_fullscreen_extend_behind_notch is a config error there).
+    # TRAP: winget's wez.wezterm.nightly fails "Installer hash does not match"
+    # (the nightly asset changes daily), so the official setup is run as is.
+    _wz="/mnt/c/Program Files/WezTerm/wezterm.exe"
+    _v=$("$_wz" --version 2>/dev/null | sed -n 's/^wezterm \([0-9]\{8\}\).*/\1/p')
+    if [ "${_v:-0}" -lt 20250101 ]; then
+        log "installing WezTerm nightly on Windows"
+        _t=$(cd /mnt/c && /mnt/c/Windows/System32/cmd.exe /c 'echo %TEMP%' 2>/dev/null | tr -d '\r')
+        _s=$(wslpath -u "$_t")/WezTerm-nightly-setup.exe
+        curl -fsSL --max-time 300 -o "$_s" \
+            https://github.com/wezterm/wezterm/releases/download/nightly/WezTerm-nightly-setup.exe \
+            && (cd /mnt/c && "$_s" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART) \
+            || warn "WezTerm: nightly install failed"
+        rm -f "$_s"
+    fi
+    # The font wezterm.lua names, per user (no admin): the files into the
+    # user font dir plus one HKCU value each, which is what makes Windows
+    # (and so WezTerm's DirectWrite) list a per-user font.
+    _fd=$(win_home)/AppData/Local/Microsoft/Windows/Fonts
+    if ! ls "$_fd"/CaskaydiaCoveNerdFont-Regular.ttf >/dev/null 2>&1; then
+        log "installing CaskaydiaCove Nerd Font on Windows"
+        _d=$(mktemp -d)
+        if curl -fsSL --max-time 300 -o "$_d/f.zip" \
+                https://github.com/ryanoasis/nerd-fonts/releases/latest/download/CascadiaCode.zip \
+            && (cd "$_d" && unzip -q f.zip 'CaskaydiaCoveNerdFont-*.ttf'); then
+            mkdir -p "$_fd"
+            _wfd=$(wslpath -w "$_fd")
+            for _f in "$_d"/CaskaydiaCoveNerdFont-*.ttf; do
+                _n=$(basename "$_f")
+                cp "$_f" "$_fd/$_n"
+                /mnt/c/Windows/System32/reg.exe add 'HKCU\Software\Microsoft\Windows NT\CurrentVersion\Fonts' \
+                    /v "${_n%.ttf} (TrueType)" /t REG_SZ /d "$_wfd\\$_n" /f >/dev/null
+            done
+        else
+            warn "font: CaskaydiaCove Nerd Font download failed"
+        fi
+        rm -rf "$_d"
+    fi
+}
+
+# What Linux needs before Homebrew and the tmux fork can build: brew's own
+# prerequisites, the fork's build deps, node for the npm CLIs. Every tool the
+# environment uses comes from the Brewfile, as on macOS — the apt-and-release
+# subset that stood here left tinty, yazi, bat, eza, fd, delta and lazygit out
+# (an empty theme picker, unpainted palette slots).
 linux_base() {
     log "installing base packages (apt)"
     sudo apt-get update -qq || warn "apt update failed"
     sudo apt-get install -y --no-install-recommends \
-        jq neovim tmux zoxide ripgrep fzf gh nodejs npm curl git ca-certificates \
+        build-essential procps curl file git ca-certificates iproute2 unzip nodejs npm \
+        autoconf automake pkg-config bison libevent-dev libncurses-dev libluajit-5.1-dev \
         || warn "apt install incomplete"
-
     mkdir -p "$HOME/.local/bin"
-    case "$(uname -m)" in
-        aarch64|arm64) _arch=aarch64-unknown-linux-gnu ;;
-        *)             _arch=x86_64-unknown-linux-gnu ;;
-    esac
-
-    if ! have nu; then
-        _t=$(latest_tag nushell/nushell)
-        [ -n "$_t" ] && release_bin nushell/nushell "$_t" \
-            "nu-$_t-$_arch.tar.gz" "nu-$_t-$_arch/nu"
-    fi
-    if ! have tv; then
-        _t=$(latest_tag alexpasmantier/television)
-        [ -n "$_t" ] && release_bin alexpasmantier/television "$_t" \
-            "tv-$_t-$_arch.tar.gz" "tv-$_t-$_arch/tv"
-    fi
+    tmux_fork
     node_tool claude @anthropic-ai/claude-code
     node_tool codex @openai/codex
 }
@@ -169,26 +234,27 @@ linux_base() {
 # hooks generate shell init by running those tools. A failed step warns and
 # the run continues — a missing tool must be a warning, never a dead install.
 install() {
-    if [ "$(uname -s)" = Darwin ]; then
-        if ! have brew; then
-            log "installing Homebrew"
-            NONINTERACTIVE=1 /bin/bash -c \
-                "$(curl -fsSL --max-time 60 https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" \
-                || warn "Homebrew: bootstrap failed — install it by hand and re-run"
-        fi
-        if have brew; then
-            # TRAP: Homebrew 6 refuses a formula from an untrusted third-party tap
-            # and `brew bundle` will not trust one for you — without this the
-            # Brewfile's tinty is skipped with an error, and tinty owns the palette.
-            brew trust --tap tinted-theming/tinted || warn "could not trust the tinted tap"
-            brew bundle install --file "$home_src/.config/Brewfile" \
-                || warn "brew bundle incomplete"
-        else
-            warn "no brew — nothing was installed"
-        fi
-    else
-        linux_base
+    [ "$(uname -s)" = Darwin ] || linux_base
+    if ! have brew; then
+        log "installing Homebrew"
+        NONINTERACTIVE=1 /bin/bash -c \
+            "$(curl -fsSL --max-time 60 https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" \
+            || warn "Homebrew: bootstrap failed — install it by hand and re-run"
+        brew_env
     fi
+    if have brew; then
+        # TRAP: Homebrew 6 refuses a formula from an untrusted third-party tap
+        # and `brew bundle` will not trust one for you — without this the
+        # Brewfile's tinty is skipped with an error, and tinty owns the palette.
+        brew trust --tap tinted-theming/tinted || warn "could not trust the tinted tap"
+        brew bundle install --file "$home_src/.config/Brewfile" \
+            || warn "brew bundle incomplete"
+    else
+        warn "no brew — nothing was installed"
+    fi
+    # The scheme catalog theme.sh lists and paints from (F5 t s, `theme`).
+    have tinty && { tinty install >/dev/null || warn "tinty install failed"; }
+    is_wsl && wsl_host
 
     # Remote access: sshd over the tailnet. The GUI cask cannot be a Tailscale
     # SSH server on macOS, so tailnet peers reach this machine over the built-in
@@ -218,7 +284,7 @@ install() {
             "https://github.com/MadAppGang/tmux-mcp/releases/download/$t/tmux-mcp_$(uname -s | tr A-Z a-z)_$a.tar.gz" \
             && tar -xf "$d/a.tgz" -C "$d"; then
             mkdir -p "$HOME/.local/bin"
-            install -m 755 "$d/tmux-mcp" "$HOME/.local/bin/tmux-mcp" && log "installed tmux-mcp $t"
+            command install -m 755 "$d/tmux-mcp" "$HOME/.local/bin/tmux-mcp" && log "installed tmux-mcp $t"
         else
             warn "tmux-mcp: could not install (GitHub rate limit?)"
         fi
@@ -274,6 +340,7 @@ walk | while read -r f; do
     printf '%s\n' "$f"
 done
 log "deployed $(walk | wc -l | tr -d ' ') files into $HOME"
+is_wsl && wsl_wezterm
 
 # --- 3. Hooks ------------------------------------------------------------------
 for h in \

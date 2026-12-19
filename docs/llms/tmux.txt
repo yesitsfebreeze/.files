@@ -43,7 +43,7 @@ exits. The script sends WezTerm the `lock` user var (wezterm.lua swaps the
 wallpaper for `background.lock`, wezterm-bg's cached render without blur,
 shown as is: no darkness, no tint; the swap is one small JPEG decode), draws one
 rounded box in the centre with the password dots growing from its middle and exits 0 only when `dscl . -authonly $USER` accepts the
-macOS login password; Ctrl+C, Ctrl+Z, Ctrl+\ and Ctrl+D are ignored, a wrong
+macOS login password (on WSL: PAM unix_chkpwd, the Linux account password); Ctrl+C, Ctrl+Z, Ctrl+\ and Ctrl+D are ignored, a wrong
 password waits a second. While it runs `@locked` is set on the server and the
 `client-session-changed[1]` hook runs `lock-client` for any client that
 attaches, so closing and reopening the WezTerm window lands on the lock too. A
@@ -123,6 +123,12 @@ upstream 3.8 adds. 3.8-rc3 is currently a prerelease, not the stable Homebrew
 bottle. On older servers, attempting zen now reports the missing capability
 before changing @zen or creating spacer panes. Native pane zoom remains
 available, but is not a visual replacement for the carousel.
+
+Hooks run tmux-zen apply through run-shell -b, which opens view-mode over
+the active pane on any output or non-zero exit and swallows the next keys.
+A split landing between apply reading the layout and writing it makes
+select-layout reject it (have N panes but need M); apply drops that stale
+layout silently, and the layout hook the split fired refits the window.
 
 Separate rounded tiled-pane frames are still in the active upstream PR
 #5433. Contribute fixes or regression evidence there rather than opening a

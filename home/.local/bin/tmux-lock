@@ -52,7 +52,11 @@ while :; do
     IFS= read -rsn1 key || exit 1
     case "$key" in
     "")  # Enter
-        if dscl . -authonly "$USER" "$pw" >/dev/null 2>&1; then
+        # Linux has no dscl: PAM's setuid unix_chkpwd checks the caller's own
+        # password, read NUL-terminated from stdin (no sudo, which NOPASSWD
+        # would let any password through).
+        if if [ "$(uname -s)" = Darwin ]; then dscl . -authonly "$USER" "$pw"
+           else printf '%s\0' "$pw" | /usr/sbin/unix_chkpwd "$USER" nonull; fi >/dev/null 2>&1; then
             break
         fi
         pw="" msg="wrong password"

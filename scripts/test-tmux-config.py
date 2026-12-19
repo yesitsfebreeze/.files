@@ -216,8 +216,8 @@ class Config(unittest.TestCase):
         self.assertEqual(out.read_text().splitlines(), [self.client.name, pane, cwd, 'lazygit', 'border'])
         self.assertEqual(self.state('#{client_key_table}'), 'root')
         self.client.output = b''
-        self.client.send('\x1b[15~un')
-        self.wait(lambda: b'\x1b]1337;SetUserVar=wez=d2luZG93\x07' in self.client.output)
+        self.client.send('\x1b[15~u0')  # font reset: base64 "reset"
+        self.wait(lambda: b'\x1b]1337;SetUserVar=wez=cmVzZXQ=\x07' in self.client.output)
 
     def test_native_pane_count(self):
         self.tmux('new-session', '-d', '-s', 'other', '/bin/cat')

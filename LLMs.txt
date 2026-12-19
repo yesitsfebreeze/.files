@@ -1,6 +1,6 @@
 # dotfiles — an agent's map
 
-> One person's macOS daily driver: nushell + tmux + WezTerm + nvim +
+> One person's macOS + Windows (WSL) daily driver: nushell + tmux + WezTerm + nvim +
 > television, deployed by a 60-line sh script that copies home/ over
 > $HOME. No manager, no templates, no gates. Read the file that matches
 > what you are about to touch, in the same change you touch it.

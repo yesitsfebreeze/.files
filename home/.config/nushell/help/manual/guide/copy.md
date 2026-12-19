@@ -58,7 +58,7 @@ See also: [`Ctrl+V`](./copy.md#ctrl-v) · [`F5 m`](./copy.md#enter-copy-mode) ·
 
 > **Why it is this way**
 >
-> `pbcopy` is macOS's own clipboard command, and macOS is the only host: nothing to detect, nothing that can hang.
+> `pbcopy` is macOS's own clipboard command; on WSL ~/.local/bin/pbcopy sends the text as OSC 52, so WezTerm fills the Windows clipboard. Nothing to detect, nothing that can hang.
 
 ## `Ctrl+V`
 

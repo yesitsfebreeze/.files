@@ -8,9 +8,9 @@
 # internals/provisioning.
 set -uo pipefail
 
-# Homebrew is macOS-only here; on Linux the tools come from apt or ~/.local/bin, so
-# eval'ing a literal /opt/homebrew path just prints "No such file" every deploy.
-[ -x /opt/homebrew/bin/brew ] && eval "$(/opt/homebrew/bin/brew shellenv)"
+# Homebrew lives at /opt/homebrew (macOS) or /home/linuxbrew (Linux); eval
+# whichever exists, never a literal path that prints "No such file".
+for b in /opt/homebrew/bin/brew /home/linuxbrew/.linuxbrew/bin/brew; do [ -x "$b" ] && { eval "$("$b" shellenv)"; break; }; done
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 hash -r
 

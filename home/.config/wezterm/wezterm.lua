@@ -5,16 +5,44 @@ local act = wezterm.action
 local home = os.getenv("HOME") or ""
 local default_font = "CaskaydiaCove Nerd Font"
 
-config.default_prog = { home .. "/.local/bin/tmux-main" }
-
-config.set_environment_variables = {
-	XDG_CONFIG_HOME = home .. "/.config",
-	-- ~/.local/bin FIRST, as env.nu and dotfiles.sh order it: tmux-main runs
-	-- `tmux` from this PATH, and brew-first starts stock tmux over tmux-next.
-	PATH = home .. "/.local/bin:" .. home .. "/.cargo/bin:/opt/homebrew/bin:/opt/homebrew/sbin:" .. (os.getenv(
-		"PATH"
-	) or ""),
-}
+-- Windows is only the window: tmux, nushell and every script run in WSL, the
+-- same tree as on macOS. `home` becomes the WSL home as Windows reads it
+-- (//wsl.localhost/<distro>/home/<user>), so the font and wallpaper state the
+-- WSL scripts write is read here unchanged; host() maps a WSL path the same
+-- way. The distro and home are asked once per GUI process (one wsl.exe,
+-- ~0.2 s warm) and kept in wezterm.GLOBAL, so config reloads spawn nothing.
+local is_windows = wezterm.target_triple:find("windows") ~= nil
+local wsl_root = ""
+local function host(p)
+	return (is_windows and p:sub(1, 1) == "/") and wsl_root .. p or p
+end
+if is_windows then
+	if not wezterm.GLOBAL.wsl then
+		local ok, out = wezterm.run_child_process({ "wsl.exe", "-e", "sh", "-c", 'printf "%s %s" "$WSL_DISTRO_NAME" "$HOME"' })
+		wezterm.GLOBAL.wsl = ok and out or ""
+	end
+	local distro, wsl_home = wezterm.GLOBAL.wsl:match("^(%S+) (/%S*)$")
+	if distro then
+		wsl_root = "//wsl.localhost/" .. distro
+		home = wsl_root .. wsl_home
+		-- The macOS PATH order: ~/.local/bin (the tmux fork; stock tmux lacks
+		-- the frames), then Homebrew, then the distro's own.
+		config.default_prog = {
+			"wsl.exe", "-d", distro, "--cd", "~", "-e", "sh", "-c",
+			'PATH="$HOME/.local/bin:$HOME/.cargo/bin:/home/linuxbrew/.linuxbrew/bin:/home/linuxbrew/.linuxbrew/sbin:$PATH" exec "$HOME/.local/bin/tmux-main"',
+		}
+	end
+else
+	config.default_prog = { home .. "/.local/bin/tmux-main" }
+	config.set_environment_variables = {
+		XDG_CONFIG_HOME = home .. "/.config",
+		-- ~/.local/bin FIRST, as env.nu and dotfiles.sh order it: tmux-main runs
+		-- `tmux` from this PATH, and brew-first starts stock tmux over tmux-next.
+		PATH = home .. "/.local/bin:" .. home .. "/.cargo/bin:/opt/homebrew/bin:/opt/homebrew/sbin:" .. (os.getenv(
+			"PATH"
+		) or ""),
+	}
+end
 
 config.color_scheme = "Gruvbox Material (Gogh)"
 config.enable_tab_bar = false
@@ -141,12 +169,16 @@ if bg_state and bg_img then
 	bg_key = (src or "") .. " " .. (bg_state:read("a") or "") .. " "
 	bg_state:seek("set")
 	bg_state:read("l")
-	wezterm.add_to_config_reload_watch_list(src)
-	-- WezTerm's own env lacks magick; hand it the PATH panes get.
-	wezterm.background_child_process({
-		"env", "PATH=" .. config.set_environment_variables.PATH,
-		"sh", "-c", '[ "$1" -nt "$2" ] && exec wezterm-bg "$1"', "_", src, bg_dir .. "background",
-	})
+	wezterm.add_to_config_reload_watch_list(host(src or ""))
+	-- WezTerm's own env lacks magick; hand it the PATH panes get. On Windows
+	-- the render runs in WSL, on WSL paths.
+	local render = { "sh", "-c", '[ "$1" -nt "$2" ] && exec wezterm-bg "$1"', "_", src or "", (bg_dir .. "background"):sub(#wsl_root + 1) }
+	if is_windows then
+		render[3] = 'PATH="$HOME/.local/bin:$PATH"; ' .. render[3]
+		wezterm.background_child_process({ "wsl.exe", "-e", table.unpack(render) })
+	else
+		wezterm.background_child_process({ "env", "PATH=" .. config.set_environment_variables.PATH, table.unpack(render) })
+	end
 	bg_state:read("l")
 	local dark = tonumber(bg_state:read("l")) or 60
 	local tint = math.min(tonumber(bg_state:read("l")) or 0, 100)
@@ -172,7 +204,7 @@ if bg_state and bg_img then
 	local image = config.background[1]
 	-- The lock image falls back to the source until wezterm-bg has rendered it.
 	local lf = io.open(bg_dir .. "background.lock")
-	local sharp = { source = { File = lf and bg_dir .. "background.lock" or src }, width = "Cover", height = "Cover", horizontal_align = "Center", vertical_align = "Middle", repeat_x = "NoRepeat", repeat_y = "NoRepeat" }
+	local sharp = { source = { File = lf and bg_dir .. "background.lock" or host(src or "") }, width = "Cover", height = "Cover", horizontal_align = "Center", vertical_align = "Middle", repeat_x = "NoRepeat", repeat_y = "NoRepeat" }
 	if lf then
 		lf:close()
 	end
@@ -229,6 +261,21 @@ config.keys = {
 	-- handles select-then-copy now, so this just passes the key through.
 	{ key = "c", mods = "CTRL", action = act.SendKey({ key = "c", mods = "CTRL" }) },
 }
+-- Windows keeps the Win key for itself (Win+arrows snap windows, Win+V is the
+-- clipboard history), so Cmd's font and clipboard keys move to Ctrl+Shift there.
+-- Cmd+Q and Cmd+arrows have no Windows twin: Ctrl+Shift+Q closes the window.
+if is_windows then
+	for i = #config.keys, 1, -1 do
+		local k = config.keys[i]
+		if k.mods == "SUPER" then
+			if k.key == "q" or k.key:find("Arrow") then
+				table.remove(config.keys, i)
+			else
+				k.mods = "CTRL|SHIFT"
+			end
+		end
+	end
+end
 -- Alt+Enter: leaving fullscreen opts this window out of `fill`; entering opts
 -- back in.
 table.insert(config.keys, {

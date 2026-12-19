@@ -192,5 +192,10 @@ skip | same) exit 0 ;;
     # shellcheck disable=SC2086
     set -- $spacers
     while [ "$n" -lt 0 ]; do tmux kill-pane -t "$1"; shift; n=$((n + 1)); done ;;
-*) tmux select-layout -t "$win" "$out" ;;
+# TRAP: a split between reading window_layout and this select-layout makes
+# the layout stale ("have 4 panes but need 3"). Hooks run this through
+# run-shell -b, which opens view-mode over the active pane on any output or
+# non-zero exit, swallowing the next keys. The split fires the layout hook
+# again, and that queued run fits the current panes, so a stale one is dropped.
+*) tmux select-layout -t "$win" "$out" 2>/dev/null || : ;;
 esac

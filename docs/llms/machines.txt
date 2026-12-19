@@ -30,7 +30,35 @@ prompt; launchctl, not `systemsetup`, which wants Full Disk Access).
 
 ## Host scope
 
-macOS only. Homebrew paths are /opt/homebrew. The nushell history lives
+macOS and Windows. On macOS, Homebrew paths are /opt/homebrew.
+
+Windows is only the window: WezTerm runs on Windows, everything else
+(tmux, nushell, nvim, the scripts) runs in WSL from the same tree. A fresh
+Windows box, in PowerShell:
+
+    wsl --install -d Ubuntu
+    wsl -e sh -c "git clone https://github.com/yesitsfebreeze/.files ~/dev/dotfiles && sh ~/dev/dotfiles/dotfiles.sh --install"
+    wsl --shutdown
+
+--install on WSL: apt prerequisites, Homebrew (/home/linuxbrew) and the
+SAME Brewfile as macOS (casks are `if OS.mac?`), `tinty install`, the
+tmux fork built into ~/.local/bin (rounded frames need it),
+`appendWindowsPath = false` in /etc/wsl.conf, WezTerm via winget if
+missing. Every deploy copies wezterm.lua to %USERPROFILE%\.config\wezterm.
+wezterm.lua's Windows branch asks wsl.exe once per GUI process for the
+distro and $HOME, launches tmux-main through wsl.exe, and reads the WSL
+state files over //wsl.localhost. Windows-specific paths: clipboard is
+OSC 52 (~/.local/bin/pbcopy, which execs /usr/bin/pbcopy on macOS), links
+and files go to Windows through ~/.local/bin/open (explorer.exe by full
+path; execs /usr/bin/open on macOS), F5 l checks the password with
+PAM's unix_chkpwd, tmux-sys reads /proc, /sys and nvidia-smi. Cmd keys
+become Ctrl+Shift in WezTerm (the Win key belongs to Windows). The
+wallpaper needs ImageMagick 7 (`magick`), which apt does not ship.
+
+TRAP: with the Windows PATH appended, every command lookup that misses in
+WSL walks ~57 Windows dirs over 9P — measured 132 ms per miss against
+3 ms without. That was the slow shell. Windows tools are then reached by
+full path (/mnt/c/...), never by name. The nushell history lives
 in sqlite at $nu.history-path (a launch-time constant — it follows
 XDG_CONFIG_HOME from the LAUNCH env, which is why env.nu's own XDG
 assignment cannot move it).
