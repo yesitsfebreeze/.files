@@ -186,29 +186,32 @@ wsl_host() {
             || warn "WezTerm: nightly install failed"
         rm -f "$_s"
     fi
-    # The font wezterm.lua names, per user (no admin): the files into the
-    # user font dir plus one HKCU value each, which is what makes Windows
-    # (and so WezTerm's DirectWrite) list a per-user font.
+    # The fonts the Brewfile's font casks give macOS, per user (no admin):
+    # the files into the user font dir plus one HKCU value each, which is
+    # what makes Windows (and so WezTerm's DirectWrite) list a per-user font.
+    # Each pair: nerd-fonts release zip, file prefix inside it.
     _fd=$(win_home)/AppData/Local/Microsoft/Windows/Fonts
-    if ! ls "$_fd"/CaskaydiaCoveNerdFont-Regular.ttf >/dev/null 2>&1; then
-        log "installing CaskaydiaCove Nerd Font on Windows"
+    for _p in CascadiaCode:CaskaydiaCoveNerdFont DepartureMono:DepartureMonoNerdFont; do
+        _z=${_p%%:*} _x=${_p#*:}
+        ls "$_fd/$_x"-Regular.* >/dev/null 2>&1 && continue
+        log "installing $_x on Windows"
         _d=$(mktemp -d)
         if curl -fsSL --max-time 300 -o "$_d/f.zip" \
-                https://github.com/ryanoasis/nerd-fonts/releases/latest/download/CascadiaCode.zip \
-            && (cd "$_d" && unzip -q f.zip 'CaskaydiaCoveNerdFont-*.ttf'); then
+                "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/$_z.zip" \
+            && (cd "$_d" && unzip -q f.zip "$_x-*"); then
             mkdir -p "$_fd"
             _wfd=$(wslpath -w "$_fd")
-            for _f in "$_d"/CaskaydiaCoveNerdFont-*.ttf; do
+            for _f in "$_d/$_x"-*; do
                 _n=$(basename "$_f")
                 cp "$_f" "$_fd/$_n"
                 /mnt/c/Windows/System32/reg.exe add 'HKCU\Software\Microsoft\Windows NT\CurrentVersion\Fonts' \
-                    /v "${_n%.ttf} (TrueType)" /t REG_SZ /d "$_wfd\\$_n" /f >/dev/null
+                    /v "${_n%.*} (TrueType)" /t REG_SZ /d "$_wfd\\$_n" /f >/dev/null
             done
         else
-            warn "font: CaskaydiaCove Nerd Font download failed"
+            warn "font: $_x download failed"
         fi
         rm -rf "$_d"
-    fi
+    done
 }
 
 # What Linux needs before Homebrew and the tmux fork can build: brew's own

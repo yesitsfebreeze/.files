@@ -4,8 +4,8 @@
 #
 #   font.sh --list       monospace families, the current one first (tv source)
 #   font.sh --preview F  show F in every attached window, unrecorded (tv preview)
-#   font.sh --apply F    record F — wezterm.lua reads it on its reload watch
-#   font.sh              drop the preview (Esc)
+#   font.sh --apply F    record F (new windows read it) and show it in open ones
+#   font.sh              drop the preview: back to the recorded font (Esc)
 #
 # The preview is OSC 1337 SetUserVar sent as tmux passthrough via each
 # client's active pane (allow-passthrough in tmux.conf); wezterm.lua turns it into a
@@ -25,12 +25,37 @@ uservar() {
     done < <(tmux "${sock[@]}" list-clients -F '#{pane_tty}' 2>/dev/null | sort -u)
 }
 
+# Monospace families WezTerm can load. Under WSL WezTerm is a Windows program,
+# so the list is Windows' own font dirs (system and per user), never the
+# distro's fontconfig — that offered DejaVu Sans Mono, which Windows lacks.
+# TRAP: fc-scan of those dirs over 9P takes ~25 s, so the result is cached
+# and rescanned only when a font dir's mtime changes (a font installed).
+families() {
+    if ! grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; then
+        fc-list :spacing=mono family | while IFS=, read -r f _; do echo "$f"; done
+        return
+    fi
+    local up dirs key cache="$HOME/.cache/wezterm/fonts.txt"
+    up=$(cd /mnt/c && /mnt/c/Windows/System32/cmd.exe /c 'echo %LOCALAPPDATA%' 2>/dev/null | tr -d '\r')
+    dirs=(/mnt/c/Windows/Fonts "$(wslpath -u "$up")/Microsoft/Windows/Fonts")
+    key=$(stat -c %Y "${dirs[@]}" 2>/dev/null | tr '\n' ' ')
+    if [[ "$(head -n1 "$cache" 2>/dev/null)" != "$key" ]]; then
+        mkdir -p "${cache%/*}"
+        { echo "$key"
+          find "${dirs[@]}" -maxdepth 1 -iregex '.*\.\(ttf\|otf\|ttc\)' -print0 2>/dev/null \
+            | xargs -0 fc-scan --format '%{spacing} %{family[0]}\n' 2>/dev/null \
+            | sed -n 's/^100 //p' | sort -u
+        } > "$cache.tmp" && mv "$cache.tmp" "$cache"
+    fi
+    tail -n +2 "$cache"
+}
+
 id="${2:-}"
 id="${id%% (current)}"
 case "${1:-}" in
 --list)
     [[ -n "$cur" ]] && echo "$cur (current)"
-    fc-list :spacing=mono family | while IFS=, read -r f _; do
+    families | while IFS= read -r f; do
         [[ "$f" == .* || "$f" == *Emoji* || "$f" == "$cur" ]] || echo "$f"
     done | sort -u ;;
 --preview)
@@ -43,8 +68,11 @@ case "${1:-}" in
 --apply)
     mkdir -p "${STATE%/*}"
     printf '%s\n' "$id" > "$STATE"
-    uservar "" ;;
+    # The pick stays as the open windows' override too: their reload watch on
+    # font.txt does not fire across //wsl.localhost, so clearing it would
+    # snap them back to the old font until restart. New windows read font.txt.
+    uservar "$id" ;;
 *)
-    uservar "" ;;
+    uservar "$cur" ;;
 esac
 exit 0

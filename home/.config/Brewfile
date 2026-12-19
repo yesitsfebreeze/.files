@@ -40,6 +40,7 @@ brew "lazygit"
 brew "pass"
 
 cask "font-caskaydia-cove-nerd-font" if OS.mac?  # Windows: dotfiles.sh wsl_host installs the font
+cask "font-departure-mono-nerd-font" if OS.mac?
 
 # remote access: the tailnet reaches this machine over sshd (Remote Login,
 # turned on by install.sh). The cask's pkg installer asks for sudo; the GUI

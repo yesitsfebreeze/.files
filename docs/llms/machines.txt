@@ -51,7 +51,11 @@ state files over //wsl.localhost. Windows-specific paths: clipboard is
 OSC 52 (~/.local/bin/pbcopy, which execs /usr/bin/pbcopy on macOS), links
 and files go to Windows through ~/.local/bin/open (explorer.exe by full
 path; execs /usr/bin/open on macOS), F5 l checks the password with
-PAM's unix_chkpwd, tmux-sys reads /proc, /sys and nvidia-smi. Cmd keys
+PAM's unix_chkpwd, tmux-sys reads /proc, /sys and nvidia-smi. The F5 s c
+font list is Windows' own font dirs (what WezTerm can load), cached in
+~/.cache/wezterm/fonts.txt by dir mtime — a 9P scan takes ~25 s; the
+distro's fontconfig offered fonts Windows lacks. Font casks have a Windows
+twin in wsl_host (nerd-fonts zips, per-user install). Cmd keys
 become Ctrl+Shift in WezTerm (the Win key belongs to Windows). The
 wallpaper needs ImageMagick 7 (`magick`), which apt does not ship.
 
