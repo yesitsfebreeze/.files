@@ -59,6 +59,16 @@ twin in wsl_host (nerd-fonts zips, per-user install). Cmd keys
 become Ctrl+Shift in WezTerm (the Win key belongs to Windows). The
 wallpaper needs ImageMagick 7 (`magick`), which apt does not ship.
 
+Credentials on WSL (wsl_secrets, at --install): Windows user env vars
+named *_KEY / *_TOKEN / *_SECRET are forwarded by NAME through the user
+WSLENV, so values reach the distro at each wsl.exe launch and are never
+written on the Linux side; a running tmux server is seeded once. The
+Windows ~/.ssh/id_* pair is copied (ssh refuses /mnt/c's 0777 files),
+never over an existing key; known_hosts is merged. gh, Claude and Codex
+each keep their own login in the distro (gh is git's https helper, per
+.gitconfig). .gitconfig's sshCommand names ~/.ssh/id_gh, which exists on
+macOS only: GitHub remotes on WSL stay https.
+
 TRAP: with the Windows PATH appended, every command lookup that misses in
 WSL walks ~57 Windows dirs over 9P — measured 132 ms per miss against
 3 ms without. That was the slow shell. Windows tools are then reached by

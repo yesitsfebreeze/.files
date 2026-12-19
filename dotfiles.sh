@@ -160,6 +160,57 @@ wsl_wezterm() {
         && printf '%s\n' "(windows) .config/wezterm/wezterm.lua"
 }
 
+# What only Windows holds, made reachable from WSL. Once, at --install.
+# - API keys live as Windows USER environment variables (*_KEY, *_TOKEN,
+#   *_SECRET). Their NAMES go into the user's WSLENV, so every wsl.exe —
+#   WezTerm's included — hands the values into the distro at launch; nothing
+#   secret is written on this side (macOS reads its keys from the Keychain
+#   at runtime, the same rule). A key added on Windows later needs another
+#   --install. A running tmux server gets the values once, here.
+# - The SSH key pair is COPIED: ssh refuses a key on /mnt/c (it is 0777
+#   there). Never overwrites a key the distro already has; known_hosts is
+#   merged, CRLF stripped.
+wsl_secrets() {
+    _reg=/mnt/c/Windows/System32/reg.exe
+    _names=$(cd /mnt/c && "$_reg" query 'HKCU\Environment' 2>/dev/null | tr -d '\r' \
+        | awk '$2 ~ /^REG_/ && $1 ~ /(_KEY|_TOKEN|_SECRET)$/ { print $1 }')
+    if [ -n "$_names" ]; then
+        _old=$(cd /mnt/c && "$_reg" query 'HKCU\Environment' /v WSLENV 2>/dev/null | tr -d '\r' \
+            | awk '$1 == "WSLENV" { print $3 }')
+        _new=$(printf '%s\n' $(printf '%s' "$_old" | tr ':' ' ') $_names | awk 'NF && !s[$0]++' | paste -sd:)
+        if [ "$_new" != "$_old" ]; then
+            (cd /mnt/c && /mnt/c/Windows/System32/setx.exe WSLENV "$_new" >/dev/null) \
+                && log "WSLENV forwards: $(printf '%s' "$_names" | paste -sd' ')" \
+                || warn "WSLENV: setx failed"
+        fi
+        if tmux info >/dev/null 2>&1; then
+            for _n in $_names; do
+                _v=$(cd /mnt/c && "$_reg" query 'HKCU\Environment' /v "$_n" 2>/dev/null | tr -d '\r' \
+                    | awk -v n="$_n" '$1 == n { sub(/^[^ ]+ +REG_[A-Z_]+ +/, ""); print }')
+                [ -n "$_v" ] && tmux set-environment -g "$_n" "$_v"
+            done
+        fi
+    fi
+
+    _ws=$(win_home)/.ssh
+    if [ -d "$_ws" ]; then
+        mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
+        for _k in "$_ws"/id_*; do
+            [ -f "$_k" ] || continue
+            _t=$HOME/.ssh/$(basename "$_k")
+            [ -e "$_t" ] && continue
+            tr -d '\r' < "$_k" > "$_t"
+            case $_t in *.pub) chmod 644 "$_t" ;; *) chmod 600 "$_t" ;; esac
+            log "ssh: copied $(basename "$_k") from Windows"
+        done
+        if [ -f "$_ws/known_hosts" ]; then
+            touch "$HOME/.ssh/known_hosts"
+            tr -d '\r' < "$_ws/known_hosts" | cat "$HOME/.ssh/known_hosts" - | awk 'NF && !s[$0]++' \
+                > "$HOME/.ssh/known_hosts.tmp" && mv "$HOME/.ssh/known_hosts.tmp" "$HOME/.ssh/known_hosts"
+        fi
+    fi
+}
+
 # Once, at --install. TRAP: WSL appends every Windows PATH dir (57 here) to
 # the distro PATH, and each command lookup that misses walks them over 9P:
 # measured 132 ms per miss with them, 3 ms without. nushell looks commands up
@@ -186,6 +237,7 @@ wsl_host() {
             || warn "WezTerm: nightly install failed"
         rm -f "$_s"
     fi
+    wsl_secrets
     # The fonts the Brewfile's font casks give macOS, per user (no admin):
     # the files into the user font dir plus one HKCU value each, which is
     # what makes Windows (and so WezTerm's DirectWrite) list a per-user font.
