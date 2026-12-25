@@ -1,0 +1,4 @@
+#!/bin/sh
+# The clang Mai links with (MAI_CLANG_PATH). Mai supports LLVM 17-22 and Arch's
+# own is newer: without the -L, -lLLVM finds /usr/lib/libLLVM.so, that newer one.
+exec /usr/lib/llvm22/bin/clang -L/usr/lib/llvm22/lib "$@"

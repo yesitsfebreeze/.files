@@ -1,8 +1,11 @@
 -- .files on Omarchy. Loaded by the one require line hooks/install-omarchy.sh
 -- adds to bindings.lua; that file stays yours.
 
--- Omarchy's Super+C/V look for this tag, and its rule only knows "wezterm".
+-- WezTerm is a terminal like Omarchy's own, whose rules only know "wezterm":
+-- the tag is what Super+C/V look for, and the transparency is the one every
+-- terminal gets, so `omarchy hyprland window transparency` covers it too.
 o.window("org\\.wezfurlong\\.wezterm", { tag = "+terminal" })
+o.transparent_window("org\\.wezfurlong\\.wezterm")
 
 -- The cockpit takes the tmux key: there is one tmux session, `main`.
 o.rebind("SUPER + ALT + RETURN", "Cockpit", { launch = "wezterm", focus = "^org.wezfurlong.wezterm$" })

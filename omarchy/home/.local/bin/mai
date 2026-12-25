@@ -1,0 +1,4 @@
+#!/bin/sh
+# Mai from its checkout (omarchy/setup.sh builds it), with the clang it links with.
+export MAI_CLANG_PATH="${MAI_CLANG_PATH:-$HOME/.local/bin/mai-clang}"
+exec "$HOME/dev/mai/bin/mai" "$@"

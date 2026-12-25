@@ -20,6 +20,8 @@ arch_packages() {
     printf '%s\n' wezterm ttf-cascadia-code-nerd imagemagick wl-clipboard
     # what the tmux fork builds with, and node for the manual generator
     printf '%s\n' autoconf automake bison gcc make pkgconf libevent ncurses nodejs
+    # what Mai builds and links with (it supports LLVM 17-22), and the way to the hub
+    is_omarchy && printf '%s\n' llvm22 clang22 lld22 python tailscale
 }
 
 # `pacman -T` prints only what is missing, so a second run asks for nothing.
@@ -101,4 +103,37 @@ omarchy_font() {
         warn "font: Departure Mono download failed"
     fi
     rm -rf "$_d"
+}
+
+# Mai and Shard, both private and built from source by their own documented
+# recipes: neither has a full Linux release. Runs after the deploy, which ships
+# ~/.local/bin/mai and mai-clang. Built again only when the checkout moved.
+# private_src NAME: clone or fast-forward ~/dev/NAME; fails without a login.
+private_src() {
+    if [ -d "$HOME/dev/$1/.git" ]; then
+        git -C "$HOME/dev/$1" pull --ff-only --quiet || warn "$1: pull failed, building what is here"
+    else
+        gh repo clone "yesitsfebreeze/$1" "$HOME/dev/$1" -- --quiet
+    fi
+}
+mai_and_shard() {
+    gh auth status > /dev/null 2>&1 \
+        || { warn "Mai and Shard are private: run \`gh auth login\`, then --install again"; return; }
+    _st=${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles; mkdir -p "$_st"
+    private_src mai || { warn "mai: clone failed"; return; }
+    _rev=$(git -C "$HOME/dev/mai" rev-parse HEAD)
+    if [ ! -x "$HOME/dev/mai/bin/mai" ] || [ "$(cat "$_st/mai.rev" 2>/dev/null)" != "$_rev" ]; then
+        log "building Mai (about 5 minutes; log: $_st/mai.log)"
+        (cd "$HOME/dev/mai" && export PATH="/usr/lib/llvm22/bin:$PATH" MAI_CLANG_PATH="$HOME/.local/bin/mai-clang" \
+            && just setup && just bootstrap) > "$_st/mai.log" 2>&1 \
+            && printf '%s\n' "$_rev" > "$_st/mai.rev" || { warn "mai: build failed"; return; }
+        log "installed Mai: $("$HOME/.local/bin/mai" version)"
+    fi
+    private_src shard || { warn "shard: clone failed"; return; }
+    _rev=$(git -C "$HOME/dev/shard" rev-parse HEAD)
+    if [ ! -x "$HOME/.local/bin/shard" ] || [ "$(cat "$_st/shard.rev" 2>/dev/null)" != "$_rev" ]; then
+        log "building Shard (log: $_st/shard.log)"
+        (cd "$HOME/dev/shard" && PATH="$HOME/.local/bin:$PATH" just install) > "$_st/shard.log" 2>&1 \
+            && printf '%s\n' "$_rev" > "$_st/shard.rev" || warn "shard: build failed"
+    fi
 }

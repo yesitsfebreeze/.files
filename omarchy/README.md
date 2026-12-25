@@ -28,6 +28,10 @@ foot's default 14px padding and gives it WezTerm's font size.
 - Claude Code and Codex: `omarchy install ai cli`, so account switching works.
 - tmux: the fork, built into `~/.local/bin`, ahead of Omarchy's own on PATH.
 - tinty, tmux-mcp and Departure Mono: their GitHub releases.
+- Mai and Shard: built from `~/dev/mai` and `~/dev/shard`. They are private, so
+  run `gh auth login` first; without it the installer skips them and says so.
+  Mai needs LLVM 17-22 and Arch ships a newer one, hence `llvm22` beside it and
+  the `mai-clang` launcher.
 
 ## Theme and font
 
@@ -43,6 +47,10 @@ The terminal and the desktop always share one theme, whichever side you change:
 
 `omarchy font set` also sets the WezTerm font. Departure Mono becomes
 the system font on the first install only.
+
+WezTerm has the same transparency as Omarchy's terminals and follows the same
+setting: Appearance > Windows in the Omarchy menu, or Super+Backspace for one
+window.
 
 ## Undo
 
