@@ -1,11 +1,18 @@
 #!/bin/bash
 # The cockpit follows the Omarchy theme: its colors.toml becomes a base16
-# scheme that theme.sh paints (terminal, tmux, nvim). One way: an F5 t s pick
-# stays until the next Omarchy theme change. $1 is the theme slug.
+# scheme that theme.sh paints (terminal, tmux, nvim). The other way round, an
+# F5 t s pick becomes the Omarchy theme "tinty" (~/.local/bin/theme-desktop),
+# which names its scheme. $1 is the theme slug.
 set -eu
 current="$HOME/.local/state/omarchy/current"
 slug=${1:-$(cat "$current/theme.name")}
 slug=$(printf '%s' "$slug" | tr 'A-Z ' 'a-z-' | tr -cd 'a-z0-9._-')
+theme="$HOME/.config/tinted-theming/tinty/theme.sh"
+export THEME_DESKTOP=0    # the desktop is what changed: do not set it again
+if [ -f "$current/theme/scheme" ]; then
+    "$theme" --apply "$(cat "$current/theme/scheme")"
+    exec "$theme"
+fi
 data="${XDG_DATA_HOME:-$HOME/.local/share}/tinted-theming/tinty"
 out="$data/custom-schemes/base16/omarchy-$slug.yaml"
 mkdir -p "${out%/*}" "$HOME/.local/state/wezterm"
@@ -23,6 +30,5 @@ awk -F'"' -v name="Omarchy $slug" '
         }
     }' "$current/theme/colors.toml" > "$out.tmp"
 mv "$out.tmp" "$out"
-theme="$HOME/.config/tinted-theming/tinty/theme.sh"
 "$theme" --apply "base16-omarchy-$slug"
 "$theme"    # --apply skips a scheme that is already current; repaint it

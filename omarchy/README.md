@@ -16,6 +16,7 @@ the cockpit and **F5** inside it for the menu. `rr` pulls and deploys later.
 | `home/` | Files deployed on top of the shared `home/`, on Omarchy only. |
 | `home/.config/hypr/dotfiles.lua` | The Super+Alt+Return key, WezTerm's terminal tag, borderless windows with 5px corners, and gaps that fit whole terminal cells. |
 | `home/.config/omarchy/hooks/` | `theme-set` and `font-set`: the terminal follows the OS. |
+| `home/.local/bin/theme-desktop` | The OS follows the terminal's scheme picker, live. |
 
 `hooks/install-omarchy.sh` adds one `require("hypr.dotfiles")` line to
 `~/.config/hypr/bindings.lua`; the rest of that file stays yours. It also removes
@@ -30,10 +31,17 @@ foot's default 14px padding and gives it WezTerm's font size.
 
 ## Theme and font
 
-Omarchy owns both. `omarchy theme set` writes the theme's `colors.toml` as the
-tinty scheme `base16-omarchy-<theme>`, and `theme.sh` paints WezTerm, tmux and
-Neovim with it. A scheme picked with F5 t s lasts until the next OS theme
-change. `omarchy font set` also sets the WezTerm font. Departure Mono becomes
+The terminal and the desktop always share one theme, whichever side you change:
+
+- `omarchy theme set` (or its menu) writes the theme's `colors.toml` as the
+  tinty scheme `base16-omarchy-<theme>`, and `theme.sh` paints WezTerm, tmux and
+  Neovim with it.
+- F5 t s previews on the desktop too: bar, menus and open foot windows change
+  with each row, and Esc puts them back. Enter makes the scheme the Omarchy
+  theme `tinty` and keeps the wallpaper. Browsers, GTK apps and icons change on
+  Enter only. `theme-desktop` does this; F5 t t (dark / light) goes through it.
+
+`omarchy font set` also sets the WezTerm font. Departure Mono becomes
 the system font on the first install only.
 
 ## Undo

@@ -1,0 +1,78 @@
+#!/bin/bash
+# theme-desktop — the desktop side of theme.sh, which calls it when it exists
+# (Omarchy only). theme.sh paints the terminal; this gives Omarchy the scheme.
+#
+#   theme-desktop preview ID   bar, menus and open foot windows, nothing saved
+#   theme-desktop restore      put the real theme back (Esc)
+#   theme-desktop apply ID     make it the Omarchy theme: "tinty", or the theme
+#                              itself for a base16-omarchy-<theme> scheme
+#
+# The palette comes on stdin as `theme.sh --palette` prints it. Omarchy's own
+# scripts do the rendering, run with HOME on a scratch folder: they read and
+# write below $HOME/.local/state/omarchy/current and nowhere else.
+set -u
+export OMARCHY_PATH=${OMARCHY_PATH:-/usr/share/omarchy}
+PATH="$OMARCHY_PATH/bin:$PATH"
+mode=${1:?preview, restore or apply} id=${2:-}
+run="${XDG_RUNTIME_DIR:-/tmp}/theme-desktop"
+real="$HOME/.local/state/omarchy/current"
+mkdir -p "$run/.local/state/omarchy/current"
+
+# Browsing outruns painting: the newest call owns `want`, and one that waited
+# for the lock while a newer came stops here. So Esc always lands last.
+me="$$-${EPOCHREALTIME//[!0-9]/}"
+[ "$mode" = apply ] && palette=$(cat)
+[ "$mode" = preview ] && { palette=$(cat); : > "$run/previewing"; }
+printf '%s' "$me" > "$run/want"
+exec 9> "$run/lock"; flock 9
+[ "$(cat "$run/want")" = "$me" ] || exit 0
+
+# base16 slots under Omarchy's names, the inverse of hooks/theme-set.d. What
+# is left out (bright_*, dark_background) Omarchy derives; base24 has them.
+colors() {
+    printf '%s\n' "$palette" | awk -F= '
+        { c[$1] = $2 }
+        END {
+            printf "mode = \"%s\"\naccent = \"%s\"\n", (c["variant"] == "light" ? "light" : "dark"), c["base0d"]
+            n = split("00 background 01 lighter_background 02 selection 03 muted 04 dark_foreground 05 foreground 06 light_foreground 07 bright_foreground 08 red 09 orange 0a yellow 0b green 0c cyan 0d blue 0e magenta 0f brown 10 dark_background 11 darker_background 12 bright_red 13 bright_yellow 14 bright_green 15 bright_cyan 16 bright_blue 17 bright_magenta", k, " ")
+            for (i = 1; i < n; i += 2)
+                if (c["base" k[i]] ~ /^#[0-9A-Fa-f]+$/) printf "%s = \"%s\"\n", k[i + 1], c["base" k[i]]
+        }'
+}
+shell_theme() {
+    timeout 2 omarchy-shell shell applyTheme \
+        "$(base64 -w0 "$1/colors.toml")" "$(base64 -w0 "$1/shell.toml")" > /dev/null
+}
+
+case $mode in
+preview)
+    cur="$run/.local/state/omarchy/current"
+    rm -rf "$cur/next-theme"; mkdir "$cur/next-theme"
+    ln -sfn next-theme "$cur/theme"; ln -sfn "$HOME/.config" "$run/.config"
+    colors > "$cur/next-theme/colors.toml"
+    HOME=$run omarchy-theme-set-templates
+    shell_theme "$cur/theme"
+    HOME=$run omarchy-theme-set-foot ;;
+restore)
+    rm -f "$run/previewing"
+    shell_theme "$real/theme"
+    omarchy-theme-set-foot ;;
+apply)
+    rm -f "$run/previewing"
+    slug=${id#base16-omarchy-}
+    if [ "$slug" = "$id" ] || ! { [ -d "$OMARCHY_PATH/themes/$slug" ] || [ -d "$HOME/.config/omarchy/themes/$slug" ]; }; then
+        slug=tinty
+        dir="$HOME/.config/omarchy/themes/tinty"
+        mkdir -p "$dir/backgrounds"
+        colors > "$dir/colors.toml"
+        printf '%s\n' "$id" > "$dir/scheme"
+        # A scheme has no wallpaper: keep the one on screen. From tinty to
+        # tinty that is already the file in this folder.
+        bg=$(readlink -f "$real/background")
+        if [ "$(cat "$real/theme.name")" != tinty ] && [ -f "$bg" ]; then
+            rm -f "$dir/backgrounds/"*
+            cp "$bg" "$dir/backgrounds/"
+        fi
+    fi
+    omarchy-theme-set "$slug" < /dev/null 9>&- ;;
+esac

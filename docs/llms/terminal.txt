@@ -18,7 +18,8 @@ control+letter (hence Alt-R, not Ctrl-Shift-R).
 tinty owns the palette; every reader (tmux, nvim, tv, the shell) is
 downstream of one `tinty apply`. theme.sh is the single bash entry point:
 plain (paint), --toggle (dark/light variant, F5 t t), --preview (the tv
-preview paints live), --list, --palette (base16 for nvim). The prompt's
+preview paints live; on Omarchy ~/.local/bin/theme-desktop takes the desktop
+along), --list, --palette (base16 for nvim). The prompt's
 colors are standard ANSI slots (gruvbox dark hard via the terminal's live
 palette) — nothing below tinty hardcodes hex.
 

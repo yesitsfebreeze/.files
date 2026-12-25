@@ -186,6 +186,21 @@ while IFS= read -r tty; do
     [[ "$tty" == /dev/* && -w "$tty" ]] && printf '%s' "$pt" > "$tty" 2>/dev/null
 done < <(tmux "${sock[@]}" "${src[@]}" list-clients -F '#{pane_tty}' 2>/dev/null | sort -u)
 
+# The desktop follows (Omarchy: ~/.local/bin/theme-desktop), detached, so no
+# paint here waits for it: fzf kills its preview's process group, hence setsid.
+# THEME_DESKTOP=0 is Omarchy's own hook calling: the desktop has changed already.
+desk="$HOME/.local/bin/theme-desktop"
+if [[ -x "$desk" && "${THEME_DESKTOP:-1}" != 0 ]]; then
+    case "$mode" in
+    --preview|--apply)
+        { echo "variant=$variant"; for v in ${!base@}; do echo "$v=${!v}"; done; } |
+            setsid "$desk" "${mode#--}" "$id" > /dev/null 2>&1 & ;;
+    # Only after a preview; a plain repaint (tmux attach) has nothing to undo.
+    "") [[ -e "${XDG_RUNTIME_DIR:-/tmp}/theme-desktop/previewing" ]] &&
+            setsid "$desk" restore < /dev/null > /dev/null 2>&1 & ;;
+    esac
+fi
+
 case "$mode" in
 --apply)
     # Record the pick exactly as tinty would; no `tinty apply` — it only wrote
