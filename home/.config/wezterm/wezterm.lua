@@ -240,6 +240,11 @@ config.audible_bell = "Disabled"
 -- Zero padding anchors the grid top-left; the sub-cell remainder sits at the
 -- right and bottom edges, so the grid never shifts on fullscreen or resize.
 config.window_padding = { left = 0, right = 0, top = 0, bottom = 0 }
+-- Tiled on Omarchy the height is rarely whole rows: keep the status bar on the
+-- bottom edge and let the remainder fall above the first row.
+if is_linux then
+	config.window_content_alignment = { horizontal = "Left", vertical = "Bottom" }
+end
 config.adjust_window_size_when_changing_font_size = false
 config.front_end = "WebGpu"
 config.max_fps = 60
