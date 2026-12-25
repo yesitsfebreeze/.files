@@ -425,7 +425,7 @@ do
     fi
 done
 
-exit 0
-
 # --- 4. Built with what was just deployed (omarchy/setup.sh) --------------------
 if [ "${1-}" = --install ] && is_omarchy; then mai_and_shard; fi
+
+exit 0
