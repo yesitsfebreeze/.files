@@ -1,0 +1,14 @@
+# This machine's Shard hub, on loopback. It holds the link to the main hub
+# itself (`shard peer link`), so no second process is needed.
+[Unit]
+Description=Shard hub (this machine)
+
+[Service]
+# The project servers it starts need the user's tools.
+Environment=PATH=%h/.local/bin:/usr/share/omarchy/bin:/usr/local/bin:/usr/bin
+ExecStart=%h/.local/bin/shard serve
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

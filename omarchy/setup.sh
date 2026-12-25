@@ -137,3 +137,47 @@ mai_and_shard() {
             && printf '%s\n' "$_rev" > "$_st/shard.rev" || warn "shard: build failed"
     fi
 }
+
+# This machine's own hub, linked to the main one. Its passkey is random and
+# local: nothing else needs it. The link needs a credential made once on the
+# main hub (README, "Joining the hub"); it is a secret and never in this repo.
+SHARD_HUB=https://shard.taild2c9f4.ts.net/mcp
+shard_hub() {
+    [ -x "$HOME/.local/bin/shard" ] || return
+    _sh=$HOME/.shard; _local=http://127.0.0.1:8766/mcp
+    PATH="$HOME/.local/bin:$PATH"
+    mkdir -p "$_sh" && chmod 700 "$_sh"
+    [ -f "$_sh/config.json" ] \
+        || printf '{\n  "hub": { "name": "omarchy", "port": 8766 }\n}\n' > "$_sh/config.json"
+    if [ ! -f "$_sh/state/passkey" ]; then
+        SHARD_PASSKEY=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n'); export SHARD_PASSKEY
+        shard passkey set || warn "shard: passkey not set"
+        _new=1
+    fi
+    systemctl --user daemon-reload
+    systemctl --user enable --now --quiet shard.service || warn "shard: service did not start"
+    if [ -n "${_new-}" ]; then
+        _n=0; until curl -fsS -o /dev/null --max-time 2 http://127.0.0.1:8766/ 2>/dev/null || [ $_n -ge 30 ]; do _n=$((_n + 1)); sleep 1; done
+        shard claim || warn "shard: claim failed"
+        shard machine login "$_local" || warn "shard: local login failed"
+        unset SHARD_PASSKEY
+    fi
+    _cred=$_sh/relay-omarchy.json
+    if [ ! -f "$_cred" ]; then
+        warn "shard: not joined to the hub yet, see omarchy/README.md"
+    elif [ ! -f "$_sh/.linked" ]; then
+        shard peer link "$SHARD_HUB" omarchy --credential "$_cred" && : > "$_sh/.linked" \
+            || warn "shard: link failed"
+    fi
+    # Agents talk to the main hub, where every machine is listed. Each person
+    # signs this laptop in once: `shard login $SHARD_HUB`.
+    for _a in claude codex; do
+        have "$_a" || continue
+        "$_a" mcp get shard > /dev/null 2>&1 && continue
+        [ "$_a" = claude ] && _s="--scope user" || _s=""
+        # shellcheck disable=SC2086
+        "$_a" mcp add $_s shard -- "$HOME/.local/bin/shard" mcp --hub-url "$SHARD_HUB" > /dev/null \
+            && log "registered Shard in $_a" || warn "shard: not registered in $_a"
+    done
+    [ -d "$_sh/remotes" ] && grep -rqs "$SHARD_HUB" "$_sh/remotes" || warn "shard: run \`shard login $SHARD_HUB\`"
+}

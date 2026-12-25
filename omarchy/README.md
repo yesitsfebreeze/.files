@@ -33,6 +33,22 @@ foot's default 14px padding and gives it WezTerm's font size.
   Mai needs LLVM 17-22 and Arch ships a newer one, hence `llvm22` beside it and
   the `mai-clang` launcher.
 
+## Joining the Shard hub
+
+The installer runs this machine's own hub as the user service `shard` and adds
+Shard to Claude Code and Codex. Two things need the main hub's owner, once:
+
+1. Let the machine in. Over Tailscale, then run `--install` again:
+
+       tailscale ssh root@shard shard peer enroll omarchy
+       (umask 077; tailscale ssh root@shard cat /root/.shard/state/relay-omarchy.json > ~/.shard/relay-omarchy.json)
+
+   A machine that was enrolled before needs `shard peer revoke omarchy` first.
+2. Let its agents in: `shard login https://shard.taild2c9f4.ts.net/mcp`, and
+   approve the code it prints.
+
+Nothing in `~/.shard` belongs in Git: it holds the credentials.
+
 ## Theme and font
 
 The terminal and the desktop always share one theme, whichever side you change:
