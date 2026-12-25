@@ -12,6 +12,8 @@ local default_font = "CaskaydiaCove Nerd Font"
 -- way. The distro and home are asked once per GUI process (one wsl.exe,
 -- ~0.2 s warm) and kept in wezterm.GLOBAL, so config reloads spawn nothing.
 local is_windows = wezterm.target_triple:find("windows") ~= nil
+-- Linux means Omarchy: Hyprland tiles the window and owns Super.
+local is_linux = wezterm.target_triple:find("linux") ~= nil
 local wsl_root = ""
 local function host(p)
 	return (is_windows and p:sub(1, 1) == "/") and wsl_root .. p or p
@@ -113,7 +115,8 @@ config.font = wezterm.font_with_fallback({
 	"Cascadia Code",
 	"Menlo",
 })
-config.font_size = 14.0
+-- A point is 1/72 inch on macOS and 1/96 elsewhere: 10.5 is 14 there.
+config.font_size = is_linux and 10.5 or 14.0
 config.line_height = 1.0
 config.font_dirs = { home .. "/Library/Fonts" }
 
@@ -149,11 +152,13 @@ local function fill(window)
 	wezterm.GLOBAL.refit = refit
 	window:toggle_fullscreen()
 end
-wezterm.on("window-config-reloaded", fill)
-wezterm.on("window-resized", fill)
+if not is_linux then
+	wezterm.on("window-config-reloaded", fill)
+	wezterm.on("window-resized", fill)
+end
 
 -- An opaque macOS window gets a shadow and a light 1 px frame line; drop both.
-config.window_decorations = "RESIZE|MACOS_FORCE_DISABLE_SHADOW"
+config.window_decorations = is_linux and "NONE" or "RESIZE|MACOS_FORCE_DISABLE_SHADOW"
 config.default_cursor_style = "BlinkingBlock"
 -- The background image `wezterm-bg` renders (blur baked in) and its darkness.
 -- manual → internals/wezterm, "Background".
@@ -264,7 +269,8 @@ config.keys = {
 -- Windows keeps the Win key for itself (Win+arrows snap windows, Win+V is the
 -- clipboard history), so Cmd's font and clipboard keys move to Ctrl+Shift there.
 -- Cmd+Q and Cmd+arrows have no Windows twin: Ctrl+Shift+Q closes the window.
-if is_windows then
+-- The same on Omarchy, whose Super+C/V send a terminal Ctrl+Shift+C/V.
+if is_windows or is_linux then
 	for i = #config.keys, 1, -1 do
 		local k = config.keys[i]
 		if k.mods == "SUPER" then

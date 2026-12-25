@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import shutil
 import subprocess
 import tempfile
 
@@ -22,7 +23,7 @@ with tempfile.TemporaryDirectory(prefix="dotfiles-env-test-") as tmp:
         "import os,json; print(json.dumps([os.environ.get(k) "
         "for k in ['TEST_KEPT','TEST_EMPTY','TEST_DUP']]))"
     )
-    for shell in ("bash", "zsh"):
+    for shell in filter(shutil.which, ("bash", "zsh")):
         command = f'. {shlex.quote(str(repo / "home/.config/shell/env.sh"))}; python3 -c {shlex.quote(probe)}'
         result = subprocess.run([shell, "-c", command], env=env, capture_output=True, text=True, check=True)
         assert json.loads(result.stdout) == [value, "", "last"], shell

@@ -30,7 +30,7 @@ prompt; launchctl, not `systemsetup`, which wants Full Disk Access).
 
 ## Host scope
 
-macOS and Windows. On macOS, Homebrew paths are /opt/homebrew.
+macOS, Windows and Omarchy (omarchy/README.md). On macOS, Homebrew paths are /opt/homebrew.
 
 Windows is only the window: WezTerm runs on Windows, everything else
 (tmux, nushell, nvim, the scripts) runs in WSL from the same tree. A fresh

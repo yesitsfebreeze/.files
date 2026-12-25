@@ -1,0 +1,25 @@
+#!/bin/bash
+# deploy hook — join the cockpit to an Omarchy desktop; elsewhere a no-op.
+# bindings.lua stays the user's file: it gets one require line, once. The
+# Omarchy event hooks are plain files under home/.config/omarchy/hooks.
+set -u
+[ -d "${OMARCHY_PATH:-/usr/share/omarchy}" ] && command -v pacman > /dev/null || exit 0
+warn() { printf '\033[1;33m!!\033[0m omarchy: %s\n' "$*" >&2; }
+
+bindings="$HOME/.config/hypr/bindings.lua"
+line='require("hypr.dotfiles")'
+[ -f "$bindings" ] || : > "$bindings"
+grep -Fqx "$line" "$bindings" || printf '\n%s\n' "$line" >> "$bindings"
+
+# First deploy only: later the theme-set hook keeps the palette in step, and
+# running it here would undo an F5 t s pick on every deploy.
+data="${XDG_DATA_HOME:-$HOME/.local/share}/tinted-theming/tinty"
+[ -s "$data/current_scheme" ] || bash "$HOME/.config/omarchy/hooks/theme-set.d/50-dotfiles" \
+    || warn "the Omarchy theme could not be read"
+
+if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+    hyprctl reload > /dev/null
+    err=$(hyprctl configerrors 2> /dev/null | grep -v '^no errors$' | grep .)
+    [ -z "$err" ] || warn "Hyprland reports: $err"
+fi
+exit 0

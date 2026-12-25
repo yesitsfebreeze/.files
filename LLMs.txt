@@ -1,6 +1,6 @@
 # dotfiles — an agent's map
 
-> One person's macOS + Windows (WSL) daily driver: nushell + tmux + WezTerm + nvim +
+> One person's macOS + Windows (WSL) + Omarchy daily driver: nushell + tmux + WezTerm + nvim +
 > television, deployed by a 60-line sh script that copies home/ over
 > $HOME. No manager, no templates, no gates. Read the file that matches
 > what you are about to touch, in the same change you touch it.
@@ -29,6 +29,8 @@ are searched, together with the manual, by `?` in the shell.
   ownership, television channels and cable files.
 - [nvim.txt](docs/llms/nvim.txt) — lazy.nvim layout, plugins, the
   editor-side constraints.
+- [omarchy/README.md](omarchy/README.md) — the Omarchy desktop: its overlay,
+  hooks, font, theme sync, backup.
 - [capsule.txt](docs/llms/capsule.txt) — the one container tool:
   image hash, credential refresh, the scripts.
 - [machines.txt](docs/llms/machines.txt) — provisioning order, secrets at

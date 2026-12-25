@@ -1,0 +1,28 @@
+#!/bin/bash
+# The cockpit follows the Omarchy theme: its colors.toml becomes a base16
+# scheme that theme.sh paints (terminal, tmux, nvim). One way: an F5 t s pick
+# stays until the next Omarchy theme change. $1 is the theme slug.
+set -eu
+current="$HOME/.local/state/omarchy/current"
+slug=${1:-$(cat "$current/theme.name")}
+slug=$(printf '%s' "$slug" | tr 'A-Z ' 'a-z-' | tr -cd 'a-z0-9._-')
+data="${XDG_DATA_HOME:-$HOME/.local/share}/tinted-theming/tinty"
+out="$data/custom-schemes/base16/omarchy-$slug.yaml"
+mkdir -p "${out%/*}" "$HOME/.local/state/wezterm"
+# Three stock themes have no orange or brown; red and yellow stand in.
+awk -F'"' -v name="Omarchy $slug" '
+    /^[a-z_]+ *= *"/ { k = $1; sub(/ *=.*/, "", k); c[k] = $2 }
+    END {
+        if (!c["orange"]) c["orange"] = c["red"]
+        if (!c["brown"]) c["brown"] = c["yellow"]
+        n = split("background lighter_background selection muted dark_foreground foreground light_foreground bright_foreground red orange yellow green cyan blue magenta brown", key, " ")
+        printf "system: \"base16\"\nname: \"%s\"\nvariant: \"%s\"\npalette:\n", name, c["mode"]
+        for (i = 1; i <= n; i++) {
+            if (c[key[i]] !~ /^#[0-9A-Fa-f]+$/) exit 1
+            printf "  base%02X: \"%s\"\n", i - 1, c[key[i]]
+        }
+    }' "$current/theme/colors.toml" > "$out.tmp"
+mv "$out.tmp" "$out"
+theme="$HOME/.config/tinted-theming/tinty/theme.sh"
+"$theme" --apply "base16-omarchy-$slug"
+"$theme"    # --apply skips a scheme that is already current; repaint it

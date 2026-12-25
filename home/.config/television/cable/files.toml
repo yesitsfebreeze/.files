@@ -41,8 +41,8 @@ command = "pbcopy < '{}'"
 mode = "execute"
 
 [actions.copy_file]
-description = "Copy the file itself to the clipboard (paste it in Finder)"
-command = "osascript -e \"set the clipboard to POSIX file \\\"$(realpath '{}')\\\"\" > /dev/null"
+description = "Copy the file itself to the clipboard (paste it in Finder or Files)"
+command = "if [ $(uname -s) = Darwin ]; then osascript -e \"set the clipboard to POSIX file \\\"$(realpath '{}')\\\"\" > /dev/null; else printf 'file://%s' \"$(realpath '{}' | sed 's/%/%25/g; s/ /%20/g')\" | wl-copy -t text/uri-list; fi"
 shell = "bash"
 mode = "execute"
 

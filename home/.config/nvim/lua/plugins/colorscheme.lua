@@ -18,7 +18,7 @@ return {
     local function custom_scheme(name)
       local ok, out = pcall(vim.fn.system, { theme, "--palette", name })
       local spec = {}
-      for k, v in (ok and out or ""):gmatch("(%w+)=(%S+)") do spec[k:sub(1, 4) .. k:sub(5):upper()] = v end -- base0a → base0A
+      for k, v in (ok and out or ""):gmatch("(%w+)=(%S+)") do spec[k:gsub("^base(..)$", function(x) return "base" .. x:upper() end)] = v end -- base0a → base0A
       return spec.base00 and spec or nil
     end
 

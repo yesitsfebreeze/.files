@@ -77,7 +77,7 @@ if $nu.is-interactive and ($env.TMUX? | is-empty) {
 # `security` indefinitely. Read once per tmux server: the first shell hands
 # it to the server's global environment and every later pane inherits it,
 # so a new pane pays no Keychain round trip (~25 ms).
-if $nu.is-interactive and ($env.TYPESAFE_API_KEY? | default "" | is-empty) {
+if $nu.is-interactive and (which security | is-not-empty) and ($env.TYPESAFE_API_KEY? | default "" | is-empty) {
     $env.TYPESAFE_API_KEY = (try { ^bounded 3 security find-generic-password -a typesafe/api-key -s kern -w | str trim } catch { "" })
     if ($env.TMUX? | default "" | is-not-empty) and ($env.TYPESAFE_API_KEY | is-not-empty) {
         ^tmux set-environment -g TYPESAFE_API_KEY $env.TYPESAFE_API_KEY

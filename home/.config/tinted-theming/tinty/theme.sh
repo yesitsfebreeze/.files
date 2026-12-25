@@ -24,10 +24,11 @@ DATA="${XDG_DATA_HOME:-$HOME/.local/share}/tinted-theming/tinty"
 SLOTS="${XDG_STATE_HOME:-$HOME/.local/state}/tinted-theming"
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/tmux/colors.conf"
 
+# TRAP: tinty 0.35 clones the catalog to scheme-repos/, older ones to repos/.
 # yaml_of ID: the scheme file, or "". variant_of FILE: its `variant:` field.
 yaml_of() {
     local f
-    for f in "$DATA"/{repos/schemes,custom-schemes}/"${1%%-*}/${1#*-}".{yaml,yml}; do
+    for f in "$DATA"/{scheme-repos/schemes,repos/schemes,custom-schemes}/"${1%%-*}/${1#*-}".{yaml,yml}; do
         [[ -f "$f" ]] && { yaml="$f"; return; }
     done
     yaml=""
@@ -67,7 +68,7 @@ case "$mode" in
         done < "$CURATED"
     else
         # No curated list: one rg, not a read per file; the filter is the variant.
-        rg -l --sort path "^variant: *\"?$active" "$DATA"/{repos/schemes,custom-schemes}/base{16,24} 2>/dev/null |
+        rg -l --sort path "^variant: *\"?$active" "$DATA"/{scheme-repos/schemes,repos/schemes,custom-schemes}/base{16,24} 2>/dev/null |
         while IFS= read -r f; do
             s="${f%/*}" s="${s##*/}-${f##*/}" s="${s%.y*ml}"
             [[ "$s" != "$cur" ]] && echo "$s"

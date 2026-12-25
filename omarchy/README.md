@@ -1,0 +1,42 @@
+# .files on Omarchy
+
+One command, on a fresh Omarchy install. Run it again at any time; it only
+does what is missing:
+
+    git clone https://github.com/yesitsfebreeze/.files ~/dev/dotfiles && sh ~/dev/dotfiles/dotfiles.sh --install
+
+It asks for your password once, for pacman. Then press **Super+Alt+Return** for
+the cockpit and **F5** inside it for the menu. `rr` pulls and deploys later.
+
+## What is in this folder
+
+| Path | What it does |
+| --- | --- |
+| `setup.sh` | Packages, font and backup. Sourced by `dotfiles.sh`. |
+| `home/` | Files deployed on top of the shared `home/`, on Omarchy only. |
+| `home/.config/hypr/dotfiles.lua` | The Super+Alt+Return key and WezTerm's terminal tag. |
+| `home/.config/omarchy/hooks/` | `theme-set` and `font-set`: the terminal follows the OS. |
+
+`hooks/install-omarchy.sh` adds one `require("hypr.dotfiles")` line to
+`~/.config/hypr/bindings.lua`. The rest of that file stays yours.
+
+## Where each tool comes from
+
+- The Brewfile is the one list. `arch_packages` turns it into pacman names.
+- Claude Code and Codex: `omarchy install ai cli`, so account switching works.
+- tmux: the fork, built into `~/.local/bin`, ahead of Omarchy's own on PATH.
+- tinty, tmux-mcp and Departure Mono: their GitHub releases.
+
+## Theme and font
+
+Omarchy owns both. `omarchy theme set` writes the theme's `colors.toml` as the
+tinty scheme `base16-omarchy-<theme>`, and `theme.sh` paints WezTerm, tmux and
+Neovim with it. A scheme picked with F5 t s lasts until the next OS theme
+change. `omarchy font set` also sets the WezTerm font. Departure Mono becomes
+the system font on the first install only.
+
+## Undo
+
+The settings that were there before the first deploy are in
+`~/.local/state/dotfiles/backup`, Omarchy's Neovim config included. `omarchy
+refresh tmux` would put Omarchy's tmux.conf back over ours; `rr` restores it.

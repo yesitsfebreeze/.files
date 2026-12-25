@@ -2,6 +2,11 @@
 # cockpit — compile cockpit.json into native tmux key tables on config reload.
 # F5 and every menu key then run inside tmux; no dispatcher or status jobs.
 # Each group has its own client-local table. Arrows reuse the jump bindings.
+# back and close lead, so a narrow window never cuts them off.
+# Each entry is a clickable `range` named after its key: a click replays that
+# key, so mouse and keyboard run one binding. TRAP: act on the button's release,
+# and bind the press and multi-clicks too, else `Any` closes the menu on them;
+# send-keys does not know the mouse formats, hence the detour through @click.
 # JSON actions: tmux, popup (optional border/height), shell, or wezterm.
 # manual → internals/tmux, "F5 — the cockpit".
 set -eu
@@ -18,6 +23,7 @@ trap 'rm -f "$compiled"' EXIT
 # Compile before touching the server: malformed JSON keeps the working menu.
 jq -r --arg arrows "$(tmux list-keys -T jump | awk '$4 ~ /^((S-|M-)?(Up|Down|Left|Right))$/')" '
 def q: "\"" + gsub("(?<c>[\\\\\"$])"; "\\\(.c)") + "\"";
+def click($key): "#[range=user|\($key)]" + . + "#[norange]";
 def table: "cockpit" + (if . == "" then "" else "-" + . end);
 def action:
     if .tmux then .tmux
@@ -35,6 +41,8 @@ def action:
 [$rows[] | select((.key | length) == ($path | length) + 1 and (.key | startswith($path)))] as $children |
 "unbind-key -aq -T \($table)",
 "bind-key -T \($table) Any switch-client -T root",
+(("MouseDown1Status", "SecondClick1Status", "DoubleClick1Status", "TripleClick1Status") as $press | "bind-key -T \($table) \($press) switch-client -T \($table)"),
+"bind-key -T \($table) MouseUp1Status { if -F \"#{==:#{mouse_status_range},window}\" { switch-client -T root ; switch-client -t = } { switch-client -T \($table) ; set -gF @click \"#{mouse_status_range}\" ; run-shell -C \"send-keys -K \u0027#{@click}\u0027\" } }",
 (("Escape", "Enter") as $exit | "bind-key -T \($table) \($exit) { switch-client -T root ; refresh-client -S }"),
 "bind-key -T \($table) BSpace { switch-client -T \(if $path == "" then "root" else $path[:-1] | table end) ; refresh-client -S }",
 ($arrows | gsub("-T jump +"; "-T \($table) ")),
@@ -45,10 +53,11 @@ def action:
     "bind-key -T cockpit \($n) { switch-client -T root ; if -F \"#{W:#{?#{==:#{window_index},\($n)},1,}}\" { select-window -t :=\($n) } { new-window -t :\($n) -c ~ } }"
  else empty end),
 ("set -g @cockpit-menu-\($table) " +
-    ((if $path == "" then "" else "#[fg=colour8]" + $menu[$path].label + " ›  " end) +
+    ((if $path == "" then "" else ("#[fg=colour7]⌫#[fg=colour8] back" | click("BSpace")) + "  " end) +
+     ("#[fg=colour7]Esc#[fg=colour8] close" | click("Escape")) + "  " +
+     (if $path == "" then "" else "#[fg=colour8]" + $menu[$path].label + " ›  " end) +
      ([$children[] | select(.action != "")] + [$children[] | select(.action == "")] |
-        map("#[fg=colour7]" + .key[-1:] + (if .action == "" then "#[fg=colour4] +" else "#[fg=colour8] " end) + .value.label + "  ") | join("")) +
-     "#[fg=colour7]⌫#[fg=colour8] back  #[fg=colour7]Esc#[fg=colour8] close" | q)))
+        map(.key[-1:] as $k | "#[fg=colour7]" + $k + (if .action == "" then "#[fg=colour4] +" else "#[fg=colour8] " end) + .value.label | click($k) + "  ") | join("")) | q)))
 ' "$json" > "$compiled"
 tmux source-file -n "$compiled"
 tmux source-file "$compiled"

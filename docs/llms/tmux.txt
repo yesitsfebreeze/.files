@@ -160,3 +160,10 @@ including zen split focus, two clients in different menus, native popup
 arguments and WezTerm action output. The cockpit compiler is 54 lines
 (previously 134); URL handling is 24 (previously 53). The frames and cursor
 sources in ~/dev/tmux were not changed by this cleanup.
+
+## Clicking the cockpit
+
+The mode chip is a status-line range named F5 and every menu entry is a range
+named after its key. A click replays that key (`cockpit`, tmux.conf's
+MouseUp1Status), so there is no second set of actions to maintain. back and
+close lead the menu: a narrow window cuts off its right end.

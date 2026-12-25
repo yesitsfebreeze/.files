@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import pty
+import re
 import select
 import shutil
 import subprocess
@@ -138,6 +139,27 @@ class Config(unittest.TestCase):
         self.assertEqual(self.state('#{client_key_table}'), 'jump')
         self.client.send('\r')
         self.wait(lambda: self.state('#{client_key_table}') == 'root')
+
+    def click(self, column):
+        self.client.pump(.1)  # ranges exist once the status line is redrawn
+        self.client.send(f'\x1b[<0;{column};30M\x1b[<0;{column};30m')
+
+    def test_menu_entries_are_clickable(self):
+        self.tmux('set', '-g', 'status-left', '#[range=user|F5]MENU#[norange]#{E:@hint}')
+        self.client.pump(.1)
+        self.click(2)
+        self.wait(lambda: self.state('#{client_key_table}') == 'cockpit')
+        text = lambda: re.sub(r'#\[[^]]*\]', '', self.state('MENU#{E:@hint}'))
+        self.click(text().index('+window') + 2)
+        self.wait(lambda: self.state('#{client_key_table}') == 'cockpit-w')
+        self.click(text().index('back') + 1)
+        self.wait(lambda: self.state('#{client_key_table}') == 'cockpit')
+        self.click(text().index('+pane') + 2)
+        self.wait(lambda: self.state('#{client_key_table}') == 'cockpit-p')
+        panes = self.state('#{window_panes}')
+        self.click(text().index('split right') + 1)
+        self.wait(lambda: self.state('#{window_panes}') != panes)
+        self.assertEqual(self.state('#{client_key_table}'), 'root')
 
     def test_menus_are_client_local(self):
         other = self.attach()

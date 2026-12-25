@@ -12,7 +12,7 @@
 #   sh dotfiles.sh                # deploy: copy, retire, hooks (what `rr` runs)
 #   sh dotfiles.sh --status       # dry-run: what a deploy would change + drift
 #   sh dotfiles.sh --adopt <path> # copy a live file back into home/
-#   sh dotfiles.sh --install      # fresh machine: brew, sshd, tools, then deploy
+#   sh dotfiles.sh --install      # fresh machine: packages, tools, then deploy
 #   sh dotfiles.sh --manual       # regenerate the manual's generated halves
 #   sh dotfiles.sh --push         # stage, commit, push — git only, no deploy
 #
@@ -45,29 +45,34 @@ home_src=$repo/home
 log()  { printf '\033[1;34m::\033[0m %s\n' "$*" >&2; }
 warn() { printf '\033[1;33m!!\033[0m %s\n' "$*" >&2; }
 have() { command -v "$1" >/dev/null 2>&1; }
+. "$repo/omarchy/setup.sh"    # Arch and Omarchy: packages, font, backup
 
 # --- the tree walk, shared by deploy and status -------------------------------
+# Two trees: home/ everywhere, omarchy/home/ on top of it on an Omarchy desktop
+# (which has no use for ~/Library). walk TREE prints its files.
+is_omarchy() { have pacman && [ -d "${OMARCHY_PATH:-/usr/share/omarchy}" ]; }
+trees() { echo "$home_src"; if is_omarchy; then echo "$repo/omarchy/home"; fi; }
 walk() {
-    (cd "$home_src" && find . -type f ! -name .DS_Store ! -path '*/.git/*' ! -path '*/__pycache__/*')
+    (cd "$1" && find . -type f ! -name .DS_Store ! -path '*/.git/*' ! -path '*/__pycache__/*') \
+        | if is_omarchy; then grep -v '^\./Library/'; else cat; fi
 }
 
 # --- preflight: nothing that must run ships without +x ------------------------
 preflight() {
-    (cd "$home_src" && {
-        find . -type f -name '*.sh' ! -perm -u+x
-        find . -type f -path './.local/bin/*' ! -perm -u+x
-    }) | while read -r f; do
+    trees | while read -r t; do
+        find "$t" -type f \( -name '*.sh' -o -path '*/.local/bin/*' \) ! -perm -u+x
+    done | while read -r f; do
         warn "not executable, would ship dead: $f"
     done
 }
 
 # --- --status: the dry-run -----------------------------------------------------
 status() {
-    walk | while read -r f; do
+    trees | while read -r t; do walk "$t" | while read -r f; do
         if   [ ! -e "$HOME/$f" ]; then printf 'NEW     %s\n' "$f"
-        elif ! cmp -s "$home_src/$f" "$HOME/$f"; then printf 'DIFFERS %s\n' "$f"
+        elif ! cmp -s "$t/$f" "$HOME/$f"; then printf 'DIFFERS %s\n' "$f"
         fi
-    done
+    done; done
 }
 
 # --- --adopt: live file into the repo ------------------------------------------
@@ -94,8 +99,8 @@ adopt() {
 }
 
 # --- 0. PATH: everything below runs tools -------------------------------------
-# Homebrew is the package manager on both hosts: /opt/homebrew on macOS,
-# /home/linuxbrew/.linuxbrew on Linux and WSL — one Brewfile, one tool set.
+# Homebrew is the package manager on macOS (/opt/homebrew) and WSL
+# (/home/linuxbrew/.linuxbrew); Arch takes the same Brewfile through pacman.
 brew_env() {
     for _b in /opt/homebrew/bin/brew /home/linuxbrew/.linuxbrew/bin/brew; do
         [ -x "$_b" ] && { eval "$("$_b" shellenv)"; break; }
@@ -289,15 +294,18 @@ linux_base() {
 # hooks generate shell init by running those tools. A failed step warns and
 # the run continues — a missing tool must be a warning, never a dead install.
 install() {
-    [ "$(uname -s)" = Darwin ] || linux_base
-    if ! have brew; then
+    if have pacman; then arch_base
+    elif [ "$(uname -s)" != Darwin ]; then linux_base; fi
+    if have pacman; then :
+    elif ! have brew; then
         log "installing Homebrew"
         NONINTERACTIVE=1 /bin/bash -c \
             "$(curl -fsSL --max-time 60 https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" \
             || warn "Homebrew: bootstrap failed — install it by hand and re-run"
         brew_env
     fi
-    if have brew; then
+    if have pacman; then :
+    elif have brew; then
         # TRAP: Homebrew 6 refuses a formula from an untrusted third-party tap
         # and `brew bundle` will not trust one for you — without this the
         # Brewfile's tinty is skipped with an error, and tinty owns the palette.
@@ -327,6 +335,8 @@ install() {
             && ! /Applications/Tailscale.app/Contents/MacOS/Tailscale status >/dev/null 2>&1 \
             && warn "Tailscale: open Tailscale.app and sign in"
     fi
+
+    is_omarchy && omarchy_font
 
     # tmux-mcp: no package manager has it; prebuilt release. TRAP: the assets
     # are named with an UNDERSCORE, tmux-mcp_<os>_<arch>.
@@ -386,20 +396,21 @@ case ${1-} in
 esac
 
 preflight
+is_omarchy && omarchy_backup
 
 # --- 2. The copy ---------------------------------------------------------------
-cd "$home_src" || exit 1
-walk | while read -r f; do
+trees | while read -r t; do walk "$t" | while read -r f; do
     mkdir -p "$HOME/$(dirname "$f")"
-    cp -p "$f" "$HOME/$f"
+    cp -p "$t/$f" "$HOME/$f"
     printf '%s\n' "$f"
-done
-log "deployed $(walk | wc -l | tr -d ' ') files into $HOME"
+done; done
+log "deployed $(trees | while read -r t; do walk "$t"; done | wc -l | tr -d ' ') files into $HOME"
 is_wsl && wsl_wezterm
 
 # --- 3. Hooks ------------------------------------------------------------------
 for h in \
     install-shell-env.sh \
+    install-omarchy.sh \
     generate-shell-init.sh \
     install-claude-hooks.sh \
     register-mcp.sh \
