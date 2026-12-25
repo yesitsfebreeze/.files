@@ -17,9 +17,14 @@ if ! command -v claude > /dev/null 2>&1; then
     exit 0
 fi
 
-log "registering tmux-mcp (user scope, shell-type bash, scope agentic)"
+# tmux-mcp 2.4 dropped -scope and exits on it: drop a registration that has it.
+if jq -e '.mcpServers["tmux-mcp"].args // [] | index("-scope")' "$HOME/.claude.json" > /dev/null 2>&1; then
+    env -u CLAUDE_CONFIG_DIR claude mcp remove --scope user tmux-mcp > /dev/null 2>&1
+fi
+
+log "registering tmux-mcp (user scope, shell-type bash)"
 out="$(env -u CLAUDE_CONFIG_DIR claude mcp add --scope user tmux-mcp -- \
-    "$HOME/.local/bin/tmux-mcp" -shell-type bash -scope agentic 2>&1)" \
+    "$HOME/.local/bin/tmux-mcp" -shell-type bash 2>&1)" \
     && log "tmux-mcp registered (${out##*$'\n'})" \
     || case "$out" in
         *"already exists"*) log "tmux-mcp already registered — nothing to do" ;;
