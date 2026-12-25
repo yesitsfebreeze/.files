@@ -14,11 +14,12 @@ the cockpit and **F5** inside it for the menu. `rr` pulls and deploys later.
 | --- | --- |
 | `setup.sh` | Packages, font and backup. Sourced by `dotfiles.sh`. |
 | `home/` | Files deployed on top of the shared `home/`, on Omarchy only. |
-| `home/.config/hypr/dotfiles.lua` | The Super+Alt+Return key and WezTerm's terminal tag. |
+| `home/.config/hypr/dotfiles.lua` | The Super+Alt+Return key, WezTerm's terminal tag, windows without borders and with 5px corners. |
 | `home/.config/omarchy/hooks/` | `theme-set` and `font-set`: the terminal follows the OS. |
 
 `hooks/install-omarchy.sh` adds one `require("hypr.dotfiles")` line to
-`~/.config/hypr/bindings.lua`. The rest of that file stays yours.
+`~/.config/hypr/bindings.lua`; the rest of that file stays yours. It also removes
+foot's default 14px padding.
 
 ## Where each tool comes from
 

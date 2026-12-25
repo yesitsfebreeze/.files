@@ -11,6 +11,11 @@ line='require("hypr.dotfiles")'
 [ -f "$bindings" ] || : > "$bindings"
 grep -Fqx "$line" "$bindings" || printf '\n%s\n' "$line" >> "$bindings"
 
+# foot sits flush with its window, as WezTerm does. Only Omarchy's own default
+# is replaced: foot.ini is a file `omarchy font set` writes, and yours.
+foot="$HOME/.config/foot/foot.ini"
+[ ! -f "$foot" ] || ! grep -qx 'pad=14x14' "$foot" || sed -i 's/^pad=14x14$/pad=0x0/' "$foot"
+
 # First deploy only: later the theme-set hook keeps the palette in step, and
 # running it here would undo an F5 t s pick on every deploy.
 data="${XDG_DATA_HOME:-$HOME/.local/share}/tinted-theming/tinty"
