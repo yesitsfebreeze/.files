@@ -1,13 +1,10 @@
 #!/bin/bash
 # cockpit — compile cockpit.json into native tmux key tables on config reload.
-# F5 and every menu key then run inside tmux; no dispatcher or status jobs.
-# Each group has its own client-local table. Arrows reuse the jump bindings.
-# back and close lead, so a narrow window never cuts them off.
-# Each entry is a clickable `range` named after its key: a click replays that
-# key, so mouse and keyboard run one binding. TRAP: act on the button's release,
-# and bind the press and multi-clicks too, else `Any` closes the menu on them;
-# send-keys does not know the mouse formats, hence the detour through @click.
 # JSON actions: tmux, popup (optional border/height), shell, or wezterm.
+#
+# Each entry is a clickable `range`: a click replays its key. TRAP: act on the
+# button's release and bind the press and multi-clicks too, else `Any` closes the
+# menu; send-keys does not know the mouse formats, hence @click.
 # manual → internals/tmux, "F5 — the cockpit".
 set -eu
 case ${1:-gen} in
@@ -20,7 +17,7 @@ cache=${XDG_CACHE_HOME:-$HOME/.cache}
 mkdir -p "$cache"
 compiled=$(mktemp "$cache/cockpit.XXXXXX")
 trap 'rm -f "$compiled"' EXIT
-# Compile before touching the server: malformed JSON keeps the working menu.
+# Before touching the server: malformed JSON keeps the working menu.
 jq -r --arg arrows "$(tmux list-keys -T jump | awk '$4 ~ /^((S-|M-)?(Up|Down|Left|Right))$/')" '
 def q: "\"" + gsub("(?<c>[\\\\\"$])"; "\\\(.c)") + "\"";
 def click($key): "#[range=user|\($key)]" + . + "#[norange]";

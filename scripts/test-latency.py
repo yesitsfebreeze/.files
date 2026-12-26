@@ -1,77 +1,24 @@
 #!/usr/bin/env python3
-"""Behavioral tests using real PTYs, Neovim and Git; no extra packages."""
+"""Behavioral tests using real Neovim and Git; no extra packages."""
 import fcntl
 import json
 import os
 from pathlib import Path
-import pty
 import runpy
-import select
-import shutil
 import subprocess
 import sys
 import tempfile
-import termios
 import time
-import tty
 import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / "home/.local/bin"
-NU = ROOT / "home/.config/nushell/cockpit.nu"
 NVIM = ROOT / "home/.config/nvim/lua"
 
 
 def run(args, **kwargs):
     return subprocess.run(args, check=True, capture_output=True, text=True, timeout=10, **kwargs).stdout.strip()
-
-
-class Terminal:
-    def __init__(self, args, env=None):
-        self.master, self.slave = pty.openpty()
-        tty.setraw(self.slave)
-        termios.tcsetwinsize(self.slave, (30, 120))
-        self.process = subprocess.Popen(args, stdin=self.slave, stdout=self.slave, stderr=self.slave, env=env, preexec_fn=lambda: os.login_tty(0))
-        self.output = b""
-        self.query_tail = b""
-
-    def pump(self, duration=0.03):
-        end = time.monotonic() + duration
-        while time.monotonic() < end:
-            if select.select([self.master], [], [], min(0.01, max(0, end - time.monotonic())))[0]:
-                try:
-                    data = os.read(self.master, 65536)
-                except OSError:
-                    return
-                if not data:
-                    return
-                self.output += data
-                queries = self.query_tail + data
-                self.query_tail = queries[-3:]
-                for _ in range(queries.count(b"\x1b[6n")):
-                    self.send(b"\x1b[1;1R")
-
-    def send(self, data):
-        os.write(self.master, data.encode() if isinstance(data, str) else data)
-
-    def wait_for(self, text, timeout=4):
-        until = time.monotonic() + timeout
-        while text not in self.output and time.monotonic() < until:
-            self.pump()
-        if text not in self.output:
-            raise AssertionError(f"Terminal did not emit {text!r}: {self.output[-2000:]!r}")
-
-    def close(self):
-        if self.process.poll() is None:
-            self.process.terminate()
-        os.close(self.master)
-        os.close(self.slave)
-        try:
-            self.process.wait(timeout=2)
-        except subprocess.TimeoutExpired:
-            self.process.kill()
-            self.process.wait(timeout=2)
 
 
 class Fixture(unittest.TestCase):
@@ -98,53 +45,6 @@ class Fixture(unittest.TestCase):
         while self.opens() == 0 and time.monotonic() < deadline:
             time.sleep(0.01)
         self.assertEqual(self.opens(), 1)
-
-
-class ReaderTests(Fixture):
-    def reader(self, chunks, expected, leftover=None):
-        frames = self.home / "frames"
-        frames.mkdir()
-        (frames / ".f").write_text("READY")
-        (frames / "s.f").write_text("SUBMENU")
-        (frames / "sf.a").write_text("action")
-        out = self.home / "choice"
-        remainder = self.home / "remainder"
-        runner = "import os,select,subprocess,sys; subprocess.run(sys.argv[1:5], check=True); "
-        if leftover is not None:
-            runner += "open(sys.argv[5], 'wb').write(os.read(0, 32) if select.select([0], [], [], .1)[0] else b'')"
-        terminal = Terminal([sys.executable, "-c", runner, "/bin/zsh", str(BIN / "cockpit-keys"), str(frames), str(out), str(remainder)])
-        self.addCleanup(terminal.close)
-        terminal.wait_for(b"READY")
-        start = time.monotonic()
-        for delay, text in chunks:
-            time.sleep(delay)
-            terminal.send(text)
-        deadline = time.monotonic() + 2
-        while terminal.process.poll() is None and time.monotonic() < deadline:
-            terminal.pump(0.002)
-        self.assertEqual(terminal.process.poll(), 0, repr(terminal.output[-2000:]))
-        elapsed = (time.monotonic() - start) * 1000
-        self.assertEqual(out.read_text() if out.exists() else "", expected)
-        if leftover is not None:
-            self.assertEqual(remainder.read_bytes(), leftover)
-        return elapsed
-
-    def test_escape(self):
-        elapsed = self.reader([(0, b"\x1b")], "")
-        print(f"Escape response: {elapsed:.1f} ms", flush=True)
-        self.assertLess(elapsed, 100)
-
-    def test_arrow_does_not_eat_next_key(self):
-        self.reader([(0, b"\x1b[Ax")], "U", b"x")
-
-    def test_fragmented_arrow(self):
-        self.reader([(0, b"\x1b"), (0.005, b"["), (0.005, b"D")], "L")
-
-    def test_modified_arrow(self):
-        self.reader([(0, b"\x1b[1;2C")], "fh")
-
-    def test_menu_backspace(self):
-        self.reader([(0, b"s\x7fsf")], "sf")
 
 
 class GitTests(Fixture):
@@ -201,176 +101,6 @@ class GitTests(Fixture):
         cache = self.home / "cache"
         self.assertTrue(runpy.run_path(str(BIN / "prompt-git"))["refresh"](str(repo), cache))
         self.assertEqual(cache.read_text(), "  main !? ")
-
-
-class NushellTests(Fixture):
-    def shell(self, supported=True):
-        snapshot = self.home / "snapshot.json"
-        config = self.home / "test.nu"
-        config.write_text(f'''$env.config.show_banner = false
-$env.config.edit_mode = "emacs"
-$env.PROMPT_COMMAND = {{|| "READY> "}}
-$env.PROMPT_COMMAND_RIGHT = {{|| ""}}
-$env.PROMPT_INDICATOR = ""
-source '{NU}'
-$env.config.keybindings = ($env.config.keybindings | append {{name: snapshot, modifier: none, keycode: f12, mode: emacs, event: {{send: executehostcommand, cmd: "{{text: (commandline), cursor: (commandline get-cursor)}} | to json | save -f '{snapshot}'"}}}})
-''')
-        env = dict(self.env)
-        args = ["nu", "-n", "--no-history", "-e", f"source '{config}'"]
-        if supported:
-            self.tmux = ["tmux", "-L", "cockpit-test-" + self.home.name]
-            self.addCleanup(lambda: subprocess.run(self.tmux + ["kill-server"], capture_output=True, timeout=3))
-            run(self.tmux + ["-f", "/dev/null", "new-session", "-d", "-s", "test", "-x", "120", "-y", "30"] + args, env=env)
-            run(self.tmux + ["set", "-g", "status", "off"], env=env)
-            run(self.tmux + ["set", "-s", "escape-time", "10"], env=env)
-            run(self.tmux + ["source-file", str(ROOT / "home/.config/tmux/cockpit-space.conf")], env=env)
-            args = self.tmux + ["attach-session", "-t", "test"]
-        else:
-            env.pop("TMUX_PANE", None)
-        self.term = Terminal(args, env)
-        self.addCleanup(self.term.close)
-        self.term.wait_for(b"READY>")
-        self.snapshot = snapshot
-
-    def text(self):
-        self.term.pump(0.05)
-        self.snapshot.unlink(missing_ok=True)
-        end = time.monotonic() + 3
-        while not self.snapshot.exists() and time.monotonic() < end:
-            self.term.send(b"\x1b[24~")
-            self.term.pump(0.05)
-        self.assertTrue(self.snapshot.exists(), repr(self.term.output[-2000:]))
-        return json.loads(self.snapshot.read_text())["text"]
-
-    def seed(self, value):
-        self.term.send(b"\x1b[200~" + value.encode() + b"\x1b[201~")
-        self.term.pump(0.06)
-
-    def spaces(self, gap):
-        self.term.send(" ")
-        self.term.pump(gap)
-        self.term.send(" ")
-        self.term.pump(0.05)
-
-    def test_single_space_immediate(self):
-        self.shell()
-        self.seed("abc")
-        self.term.send(" ")
-        self.assertEqual(self.text(), "abc ")
-        self.assertEqual(self.opens(), 0)
-
-    def test_fast_spaces_restore_input(self):
-        self.shell()
-        self.seed("abc")
-        self.spaces(0.10)
-        self.assertEqual(self.text(), "abc")
-        self.assert_opened()
-
-    def test_slow_spaces_are_literal(self):
-        self.shell()
-        self.seed("abc")
-        self.spaces(0.30)
-        self.assertEqual(self.text(), "abc  ")
-        self.assertEqual(self.opens(), 0)
-
-    def test_paste_is_literal(self):
-        self.shell()
-        self.seed("abc  def")
-        self.assertEqual(self.text(), "abc  def")
-        self.assertEqual(self.opens(), 0)
-
-    def test_unicode_and_midline(self):
-        self.shell()
-        self.seed("ä猫xyz")
-        self.term.send(b"\x1b[D\x1b[D\x1b[D")
-        self.term.pump(0.05)
-        self.spaces(0.10)
-        self.assertEqual(self.text(), "ä猫xyz")
-        self.assert_opened()
-
-    def test_intervening_typing(self):
-        self.shell()
-        self.seed("abc")
-        self.term.send(" x")
-        self.term.pump(0.10)
-        self.term.send(" ")
-        self.assertEqual(self.text(), "abc x ")
-        self.assertEqual(self.opens(), 0)
-
-    def test_cursor_round_trip_cancels(self):
-        self.shell()
-        self.seed("abc")
-        self.term.send(" ")
-        self.term.pump(0.07)
-        self.term.send(b"\x1b[D\x1b[C ")
-        self.assertEqual(self.text(), "abc  ")
-        self.assertEqual(self.opens(), 0)
-
-    def test_real_popup_closes_without_changing_input(self):
-        shutil.copy2(BIN / "cockpit", self.spy)
-        shutil.copy2(BIN / "cockpit-keys", self.spy.with_name("cockpit-keys"))
-        config_dir = Path(self.env["XDG_CONFIG_HOME"]) / "tmux"
-        config_dir.mkdir(parents=True)
-        shutil.copy2(ROOT / "home/.config/tmux/cockpit.json", config_dir / "cockpit.json")
-        self.shell()
-        self.seed("abc")
-        self.spaces(0.10)
-        self.term.wait_for(b"esc close")
-        self.term.send(b"\x1b")
-        deadline = time.monotonic() + 2
-        while run(self.tmux + ["show-option", "-gqv", "@cockpit"], env=self.env) == "1" and time.monotonic() < deadline:
-            self.term.pump(0.01)
-        self.assertEqual(run(self.tmux + ["show-option", "-gqv", "@cockpit"], env=self.env), "")
-        self.assertEqual(self.text(), "abc")
-
-    def test_batched_typing_preserves_all_characters(self):
-        self.shell()
-        self.term.send("echo abc def ghi")
-        self.assertEqual(self.text(), "echo abc def ghi")
-        self.assertEqual(self.opens(), 0)
-
-    def test_paste_after_first_space_cancels(self):
-        self.shell()
-        self.seed("abc")
-        self.term.send(" ")
-        self.term.pump(0.07)
-        self.seed("x ")
-        self.term.send(" ")
-        self.assertEqual(self.text(), "abc x  ")
-        self.assertEqual(self.opens(), 0)
-
-    def test_home_end_round_trip_cancels(self):
-        self.shell()
-        self.seed("abc")
-        self.term.send(" ")
-        self.term.pump(0.07)
-        self.term.send(b"\x1b[H\x1b[F ")
-        self.assertEqual(self.text(), "abc  ")
-        self.assertEqual(self.opens(), 0)
-
-    def test_repeat_train_is_literal(self):
-        self.shell()
-        self.seed("abc")
-        self.term.send(" ")
-        for delay in (0.3, 0.03, 0.03, 0.03):
-            self.term.pump(delay)
-            self.term.send(" ")
-        self.assertEqual(self.text(), "abc     ")
-        self.assertEqual(self.opens(), 0)
-
-    def test_unsupported_and_failed_open_preserve_spaces(self):
-        self.shell(supported=False)
-        self.seed("abc")
-        self.spaces(0.10)
-        self.assertEqual(self.text(), "abc  ")
-        self.assertEqual(self.opens(), 0)
-
-    def test_failed_open_preserves_spaces(self):
-        self.spy.write_text("#!/bin/sh\nexit 1\n")
-        self.shell()
-        self.seed("abc")
-        self.spaces(0.10)
-        self.assertEqual(self.text(), "abc  ")
 
 
 class NeovimTests(Fixture):

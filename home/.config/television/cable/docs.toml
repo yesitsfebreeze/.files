@@ -1,45 +1,18 @@
-# docs — grep the manual and the agent docs line by line and open the hit
-# in the editor.
-#
-# This is the whole manual (`manual/guide/` and `manual/reference/` generated
-# from the same .nuon surfaces `help` reads, `manual/internals/` hand-written)
-# PLUS the repo's agent docs: LLMs.txt and docs/llms/*.txt, the subsystem
-# explanations that agents read. It replaced a fumadocs site on 2026-08-31 —
-# a manual you have to `npm run dev` to read is a manual you do not read.
-# Markdown plus rg plus tv is the same search with nothing to start.
-#
-# TRAP: rows carry paths relative to $HOME for BOTH trees — the rg runs from
-# $HOME with explicit dir arguments, so no `./` prefix appears and the one
-# output template (`~/{...}`) covers manual, llms and LLMs.txt rows alike.
-#
-# THIS IS THE ONLY PICKER OVER THE MANUAL. A companion `manual` channel
-# matched an ENTRY (a key or a command, by id and title) and printed it; it was
-# deleted on 2026-09-02 with the rest of the second search surface, and this
-# file is the config of the one that survived. Half-remembering a key is
-# `help <thing>`, which resolves a name without a picker at all; remembering a
-# sentence is this channel.
-#
-# Row shape is rg's: `<relative path>:<line>:<text>`, which is what makes the
-# `text` channel's decode (finder.nu, GrepList) work unchanged here.
+# The manual and the agent docs (LLMs.txt, docs/llms), grepped line by line.
+# Rows are rg's `<path>:<line>:<text>`, paths relative to $HOME, so finder.nu's
+# `text` decode works unchanged.
 
 [metadata]
 name = "docs"
 description = "Grep every line of the manual — enter opens it in the editor at that line"
 requirements = ["rg", "bat", "nu"]
 
-# `nu -n -c` rather than a bare `rg`: the command is handed to $SHELL, and
-# `~` is expanded by nushell in a bare path but not inside the quotes the
-# preview needs. `cd` first so the rows carry SHORT paths — an absolute
-# /Users/... prefix on every row is 30 columns of the picker saying nothing.
-# `-n` loads no config; the latency reason is in nu-history.toml.
+# `nu -c`: `~` is not expanded inside the quotes the preview needs. `cd` first,
+# for short paths. `-n` loads no config (fast).
 [source]
 command = "nu -n -c 'cd $nu.home-dir; rg . .config/nushell/help/manual dev/dotfiles/docs/llms dev/dotfiles/LLMs.txt --no-heading --line-number --color=always --colors \"match:fg:white\" --colors \"path:fg:blue\"'"
 ansi = true
-# The rows are relative, but a caller has to be able to OPEN what it gets, and
-# finder.nu's GrepList decode `path expand`s the file field against the
-# CALLER's cwd — which is not this one. So the output re-absolutises with a
-# literal `~/` prefix: templates take literal text around the placeholder, and
-# `path expand` resolves the tilde.
+# The caller has another cwd: re-absolutise with `~/`, which `path expand` resolves.
 output = "~/{strip_ansi|split:\\::..2}"
 
 [preview]
@@ -53,10 +26,7 @@ preview_panel = { size = 60, header = '{strip_ansi|split:\::..2}' }
 [ui.input_bar]
 header = "docs    [enter] open it in the editor at that line"
 
-# Standalone (`tv docs`) enter opens the editor itself. Through finder — the
-# Ctrl-Space remote and `?` — enter is un-hijacked back to `confirm_selection`
-# by finder.nu and the RUNNER opens it, which is why binding it here costs
-# nothing there. `text.toml` is the same arrangement.
+# Only for a bare `tv docs`; finder.nu rebinds enter and opens the row itself.
 [keybindings]
 enter = "actions:edit"
 

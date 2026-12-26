@@ -1,5 +1,4 @@
-# Every formula and cask this machine needs. `brew bundle` installs the set;
-# install.sh runs it. Order is alphabetical within each group.
+# Every formula and cask this machine needs, alphabetical within each group.
 
 tap "tinted-theming/tinted"
 
@@ -10,8 +9,8 @@ brew "television"
 brew "yazi"
 brew "tinted-theming/tinted/tinty"
 
-# editor and its formatters — conform.nvim names these by binary, and a
-# configured-but-absent formatter is SILENT behind lsp_format = "fallback".
+# editor and its formatters: conform.nvim names these by binary, and a missing
+# one is silent (lsp_format = "fallback").
 brew "neovim"
 brew "black"
 brew "prettier"
@@ -28,7 +27,7 @@ brew "jq"
 brew "ripgrep"
 brew "tmux"
 
-# fzf is zoxide's interactive picker (zi/cdi), not a picker to reach for.
+# zoxide's interactive picker (zi/cdi)
 brew "fzf"
 
 # git, containers, tasks, secrets
@@ -42,7 +41,5 @@ brew "pass"
 cask "font-caskaydia-cove-nerd-font" if OS.mac?  # Windows: dotfiles.sh wsl_host installs the font
 cask "font-departure-mono-nerd-font" if OS.mac?
 
-# remote access: the tailnet reaches this machine over sshd (Remote Login,
-# turned on by install.sh). The cask's pkg installer asks for sudo; the GUI
-# app cannot be a Tailscale SSH server, so plain sshd over the tailnet it is.
+# remote access; the cask's installer asks for sudo
 cask "tailscale-app" if OS.mac?

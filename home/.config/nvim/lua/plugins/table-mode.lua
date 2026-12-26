@@ -1,6 +1,4 @@
--- lua/plugins/table-mode.lua
--- Why this file is shaped the way it is:
---   manual → internals/neovim
+-- manual → internals/neovim
 
 local fts = { "markdown" }
 

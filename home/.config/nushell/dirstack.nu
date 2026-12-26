@@ -1,6 +1,4 @@
-# dirstack.nu
-# Why this file is shaped the way it is:
-#   manual → internals/nushell-modules
+# manual → internals/nushell-modules
 
 const DIRSTACK_CAP = 100
 

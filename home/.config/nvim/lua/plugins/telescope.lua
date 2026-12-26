@@ -1,6 +1,4 @@
--- lua/plugins/telescope.lua
--- Why this file is shaped the way it is:
---   manual → internals/neovim
+-- manual → internals/neovim
 
 return {
   "nvim-telescope/telescope.nvim",
@@ -32,10 +30,7 @@ return {
       end
     end
 
-    -- ctrl-. cycles normal -> hidden files -> gitignored files, the same
-    -- three modes the television pickers cycle (terminal.txt). One mode index
-    -- is shared, so the editor keeps one visibility state across both
-    -- pickers; the prompt title names it, television shows it in the border.
+    -- ctrl-. cycles these, as in the television pickers; both pickers share the mode.
     local modes = { "normal", "hidden files", "gitignored files" }
     local mode = 1
 

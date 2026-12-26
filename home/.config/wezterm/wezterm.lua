@@ -5,12 +5,9 @@ local act = wezterm.action
 local home = os.getenv("HOME") or ""
 local default_font = "CaskaydiaCove Nerd Font"
 
--- Windows is only the window: tmux, nushell and every script run in WSL, the
--- same tree as on macOS. `home` becomes the WSL home as Windows reads it
--- (//wsl.localhost/<distro>/home/<user>), so the font and wallpaper state the
--- WSL scripts write is read here unchanged; host() maps a WSL path the same
--- way. The distro and home are asked once per GUI process (one wsl.exe,
--- ~0.2 s warm) and kept in wezterm.GLOBAL, so config reloads spawn nothing.
+-- Windows is only the window: everything else runs in WSL. `home` becomes the WSL
+-- home as Windows reads it, and host() maps a WSL path the same way. Asked once
+-- per process (one wsl.exe) and kept in wezterm.GLOBAL.
 local is_windows = wezterm.target_triple:find("windows") ~= nil
 -- Linux means Omarchy: Hyprland tiles the window and owns Super.
 local is_linux = wezterm.target_triple:find("linux") ~= nil
@@ -27,8 +24,7 @@ if is_windows then
 	if distro then
 		wsl_root = "//wsl.localhost/" .. distro
 		home = wsl_root .. wsl_home
-		-- The macOS PATH order: ~/.local/bin (the tmux fork; stock tmux lacks
-		-- the frames), then Homebrew, then the distro's own.
+		-- ~/.local/bin first: the tmux fork, not the stock one.
 		config.default_prog = {
 			"wsl.exe", "-d", distro, "--cd", "~", "-e", "sh", "-c",
 			'PATH="$HOME/.local/bin:$HOME/.cargo/bin:/home/linuxbrew/.linuxbrew/bin:/home/linuxbrew/.linuxbrew/sbin:$PATH" exec "$HOME/.local/bin/tmux-main"',
@@ -38,8 +34,7 @@ else
 	config.default_prog = { home .. "/.local/bin/tmux-main" }
 	config.set_environment_variables = {
 		XDG_CONFIG_HOME = home .. "/.config",
-		-- ~/.local/bin FIRST, as env.nu and dotfiles.sh order it: tmux-main runs
-		-- `tmux` from this PATH, and brew-first starts stock tmux over tmux-next.
+		-- ~/.local/bin first: the tmux fork, not the stock one.
 		PATH = home .. "/.local/bin:" .. home .. "/.cargo/bin:/opt/homebrew/bin:/opt/homebrew/sbin:" .. (os.getenv(
 			"PATH"
 		) or ""),
@@ -64,14 +59,10 @@ local cockpit = {
 	reset = act.ResetFontSize,
 	close = act.CloseCurrentTab({ confirm = false }),
 }
--- The wallpaper tint's live colour. theme.sh sends base00 as the `bg` user
--- var on every paint; it becomes a window override (no config reload, which
--- took ~700 ms). The override pins whole layers, so a reload (wezterm-bg
--- changed image, dark or tint) rebuilds it: bg_key names what it was built
--- from, wezterm.GLOBAL keeps the colour and what each window got.
--- tinted (base00, locked to layers) is nil while no image is on. Locked, the
--- only layer is wezterm-bg's cached unblurred render (background.lock) as
--- is: no darkness, no tint. That is what the `lock` user var from tmux-lock shows.
+-- The wallpaper tint. theme.sh sends base00 as the `bg` user var; it becomes a
+-- window override (a config reload takes ~700 ms), rebuilt when bg_key changes.
+-- `tinted` is nil while no image is on. Locked (tmux-lock's `lock` var), the only
+-- layer is the unblurred image.
 local tinted, bg_key, seed_bg
 local function retint(window)
 	local o = window:get_config_overrides() or {}
@@ -120,14 +111,10 @@ config.font_size = is_linux and 10.5 or 14.0
 config.line_height = 1.0
 config.font_dirs = { home .. "/Library/Fonts" }
 
--- Always non-native fullscreen: a display change can shove the frame half
--- off-screen while it still reports fullscreen, hiding the frame's bottom edge, so
+-- Non-native fullscreen: a display change can shove the frame half off-screen, so
 -- every resize re-fills a window whose width matches no screen (throttled 2 s),
--- unless Alt+Enter took that window out of fullscreen.
--- The frame extends behind the MacBook notch (full panel height; the band
--- beside the notch holds the top text row). Width only in `fill`: a frame
--- macOS pushes down out of the notch keeps its size, so height is no signal.
--- manual → internals/wezterm.
+-- unless Alt+Enter took it out. Width only: macOS may push the frame below the
+-- notch without resizing it. manual → internals/wezterm.
 config.native_macos_fullscreen_mode = false
 config.macos_fullscreen_extend_behind_notch = true
 local function fill(window)
@@ -160,23 +147,20 @@ end
 -- An opaque macOS window gets a shadow and a light 1 px frame line; drop both.
 config.window_decorations = is_linux and "NONE" or "RESIZE|MACOS_FORCE_DISABLE_SHADOW"
 config.default_cursor_style = "BlinkingBlock"
--- The background image `wezterm-bg` renders (blur baked in) and its darkness.
--- manual → internals/wezterm, "Background".
+-- The image `wezterm-bg` renders. manual → internals/wezterm, "Background".
 local bg_dir = home .. "/.local/state/wezterm/"
 wezterm.add_to_config_reload_watch_list(bg_dir .. "background.txt")
 wezterm.add_to_config_reload_watch_list(bg_dir .. "background")
 local bg_state = io.open(bg_dir .. "background.txt")
 local bg_img = io.open(bg_dir .. "background")
 if bg_state and bg_img then
-	-- The source is on the watch too: replacing that file re-renders it
-	-- (only when it is newer than the render, so the reload this causes stops).
+	-- Watched too: a replaced source is rendered again, only when it is the newer.
 	local src = bg_state:read("l")
 	bg_key = (src or "") .. " " .. (bg_state:read("a") or "") .. " "
 	bg_state:seek("set")
 	bg_state:read("l")
 	wezterm.add_to_config_reload_watch_list(host(src or ""))
-	-- WezTerm's own env lacks magick; hand it the PATH panes get. On Windows
-	-- the render runs in WSL, on WSL paths.
+	-- WezTerm's own env lacks magick, so hand it the panes' PATH.
 	local render = { "sh", "-c", '[ "$1" -nt "$2" ] && exec wezterm-bg "$1"', "_", src or "", (bg_dir .. "background"):sub(#wsl_root + 1) }
 	if is_windows then
 		render[3] = 'PATH="$HOME/.local/bin:$PATH"; ' .. render[3]
@@ -192,22 +176,17 @@ if bg_state and bg_img then
 			source = { File = bg_dir .. "background" },
 			width = "Cover",
 			height = "Cover",
-			-- Cover crops from the top left unless told to centre.
 			horizontal_align = "Center",
 			vertical_align = "Middle",
 			repeat_x = "NoRepeat",
 			repeat_y = "NoRepeat",
-			-- Every 20 halves the brightness: the image nears black as dark grows
-			-- but never gets there, so the last stretch stays fine-tunable.
+			-- Every 20 halves it, so it nears black but never gets there.
 			hsb = { brightness = 0.5 ^ (dark / 20) },
 		},
 	}
-	-- Tint: the theme's background (base00) laid over the image at tint %,
-	-- 100 = only the colour. theme.sh's `bg` user var recolours open windows
-	-- through tinted(); theme-bg (on the watch) seeds new ones. Not tinty's
-	-- current_scheme: a symlink into artifacts/ a theme pick never repainted.
+	-- Tint: base00 over the image at tint %. theme-bg seeds new windows.
 	local image = config.background[1]
-	-- The lock image falls back to the source until wezterm-bg has rendered it.
+	-- Until wezterm-bg has rendered the lock image, the source stands in.
 	local lf = io.open(bg_dir .. "background.lock")
 	local sharp = { source = { File = lf and bg_dir .. "background.lock" or host(src or "") }, width = "Cover", height = "Cover", horizontal_align = "Center", vertical_align = "Middle", repeat_x = "NoRepeat", repeat_y = "NoRepeat" }
 	if lf then
@@ -237,11 +216,9 @@ if bg_img then
 	bg_img:close()
 end
 config.audible_bell = "Disabled"
--- Zero padding anchors the grid top-left; the sub-cell remainder sits at the
--- right and bottom edges, so the grid never shifts on fullscreen or resize.
+-- The grid is anchored top-left, so it never shifts on resize.
 config.window_padding = { left = 0, right = 0, top = 0, bottom = 0 }
--- Tiled on Omarchy the height is rarely whole rows: keep the status bar on the
--- bottom edge and let the remainder fall above the first row.
+-- Tiled, the height is rarely whole rows: the bar stays on the bottom edge.
 if is_linux then
 	config.window_content_alignment = { horizontal = "Left", vertical = "Bottom" }
 end
@@ -259,22 +236,16 @@ config.keys = {
 	{ key = "c", mods = "SUPER", action = act.CopyTo("Clipboard") },
 	{ key = "v", mods = "SUPER", action = act.PasteFrom("Clipboard") },
 	{ key = "q", mods = "SUPER", action = act.QuitApplication },
-	-- tmux owns tabs now — a WezTerm window is one tab running the tmux
-	-- client, so closing the tab closes the window; the session detaches.
+	-- One tab runs the tmux client: closing it closes the window, the session stays.
 	{ key = "q", mods = "CTRL|SHIFT", action = act.CloseCurrentTab({ confirm = false }) },
-	-- Cmd+←/→ step through tmux's windows. WezTerm only relays a key no
-	-- program here binds (Ctrl+Alt+Shift+arrow); tmux.conf maps it.
+	-- tmux.conf maps this to its previous and next window.
 	{ key = "LeftArrow", mods = "SUPER", action = act.SendKey({ key = "LeftArrow", mods = "CTRL|ALT|SHIFT" }) },
 	{ key = "RightArrow", mods = "SUPER", action = act.SendKey({ key = "RightArrow", mods = "CTRL|ALT|SHIFT" }) },
 	{ key = "v", mods = "CTRL", action = act.PasteFrom("Clipboard") },
-	-- Mouse ownership moved to tmux (`mouse on`); its own copy-mode Ctrl+C
-	-- handles select-then-copy now, so this just passes the key through.
+	-- tmux's copy mode handles Ctrl+C.
 	{ key = "c", mods = "CTRL", action = act.SendKey({ key = "c", mods = "CTRL" }) },
 }
--- Windows keeps the Win key for itself (Win+arrows snap windows, Win+V is the
--- clipboard history), so Cmd's font and clipboard keys move to Ctrl+Shift there.
--- Cmd+Q and Cmd+arrows have no Windows twin: Ctrl+Shift+Q closes the window.
--- The same on Omarchy, whose Super+C/V send a terminal Ctrl+Shift+C/V.
+-- Windows and Omarchy own the Super key: Cmd's keys move to Ctrl+Shift there.
 if is_windows or is_linux then
 	for i = #config.keys, 1, -1 do
 		local k = config.keys[i]
@@ -287,8 +258,7 @@ if is_windows or is_linux then
 		end
 	end
 end
--- Alt+Enter: leaving fullscreen opts this window out of `fill`; entering opts
--- back in.
+-- Leaving fullscreen opts this window out of `fill`; entering opts back in.
 table.insert(config.keys, {
 	key = "Enter",
 	mods = "ALT",
@@ -300,8 +270,7 @@ table.insert(config.keys, {
 	end),
 })
 
--- SHIFT+click opens a link in both mouse-reporting states; the bypass moves
--- to ALT and the Down stroke is Nopped. manual → internals/wezterm.
+-- SHIFT+click opens a link in both mouse-reporting states, so the bypass is ALT.
 config.bypass_mouse_reporting_modifiers = "ALT"
 
 config.mouse_bindings = {

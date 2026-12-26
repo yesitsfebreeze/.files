@@ -1,53 +1,26 @@
 #!/bin/sh
-# tmux-sys — disk, CPU, memory, GPU and GPU-memory gauges, and network Mbit/s
-# down/up for the status bar.
+# tmux-sys — disk, CPU, memory, GPU and GPU-memory gauges and network Mbit/s for
+# the status bar, run in the background every `status-interval`.
+# manual → internals/tmux, "The status bar".
 #
-# Called from `status-left` as `#(tmux-sys)`. tmux runs it in the BACKGROUND
-# every `status-interval`, so the ~80 ms per exec this host bills is never a
-# redraw stall. The net fields are fixed width so their digits never shift;
-# each gauge's number sits tight against its bar.
-#
-# CPU is the sum of `ps` %cpu over all cores — a decayed average, not an
-# instantaneous sample. ponytail: `top -l 2` is exact but costs a second a tick.
-# Disk is the real disk fill, read from /System/Volumes/Data — NOT `df -k /`:
-# on macOS `/` is the sealed system snapshot and df answers ITS fill (measured
-# 16% while the Data volume read 86%), which is the inverted-looking bar. The
-# Data volume is what Finder shows; GB left beside the bar. APFS still counts
-# purgeable space as available, so the bar can read under Finder's. Its bar is the one
-# DOUBLE-RESOLUTION gauge: ten cells of 10% against the other gauges' five of
-# 20% — a half-full disk is where the day actually changes.
-# Memory is active + wired + compressed pages over physical RAM, roughly
-# Activity Monitor's "Memory Used".
-# GPU is the accelerator's "Device Utilization %" and VRAM its "In use system
-# memory" from `ioreg` (~15 ms, no sudo). Apple Silicon has no dedicated VRAM:
-# this is the unified memory the GPU holds right now, against Metal's
-# `recommendedMaxWorkingSetSize` — the most the GPU may keep resident, which
-# follows `iogpu.wired_limit_mb` (0 means the macOS default). Asking Metal
-# costs ~4 s of `swift`, so the answer is cached in $TMPDIR keyed by that
-# limit and asked again only when the limit changes.
-# Network is the delta of the default route's interface byte counters since the
-# previous tick, kept in $TMPDIR; the first tick after a boot or an interface
-# change prints 0.
+# CPU sums `ps` %cpu, a decayed average. ponytail: `top -l 2` costs a second.
+# TRAP: disk is /System/Volumes/Data, not `/`: on macOS that is the sealed system
+# snapshot (16% against 86%). It has ten cells, the others five.
+# Memory is active + wired + compressed, as in Activity Monitor.
+# GPU memory is unified memory in use against Metal's recommended maximum. Asking
+# Metal takes ~4 s, so the answer is cached in $TMPDIR per `iogpu.wired_limit_mb`.
+# Network is the change of the default interface's counters since the last tick.
 
 
-# Socket heal. Something that clears /tmp can delete the server's socket
-# (/private/tmp/tmux-501/default) while the server keeps running: the panes
-# still work, but every `tmux` command from a script then fails with "no
-# server running", and run-shell bindings such as the cockpit's modal pickers
-# only report "returned 1". SIGUSR1 makes the server create its socket again.
-# This tick is the one script the server itself runs every status-interval,
-# so the socket is back within 5 s. Its ceiling: while the status line is
-# hidden nothing heals; `kill -USR1 <server pid>` does it by hand.
+# Clearing /tmp can delete the server's socket while it runs; every `tmux` command
+# from a script then fails. SIGUSR1 makes the server create it again.
 sock=${TMUX%%,*} pid=${TMUX#*,}
 [ -z "$TMUX" ] || [ -S "$sock" ] || kill -USR1 "${pid%%,*}"
 
 state="${TMPDIR:-/tmp}/tmux-sys.net"
 now=$(date +%s)
 
-# Linux (WSL included) feeds the same awk below the same sections, read from
-# /proc, /sys and nvidia-smi instead of sysctl, vm_stat, ioreg and netstat:
-# memory is MemTotal - MemAvailable written as 1 KiB "pages", the disk is /,
-# the GPU is nvidia-smi's utilisation and used/total memory when it exists.
+# Linux and WSL write the same sections from /proc, /sys and nvidia-smi.
 if [ "$(uname -s)" = Darwin ]; then
     iface=$(route -n get default 2> /dev/null | awk '/interface:/ { print $2 }')
     gpucache="${TMPDIR:-/tmp}/tmux-sys.gpumax"
@@ -70,9 +43,6 @@ if [ "$(uname -s)" = Darwin ]; then
         [ -n "$iface" ] && netstat -ibn -I "$iface" | awk 'NR == 2 { print $7, $10 }'
     }
 else
-    # Linux (WSL included) writes the same sections from /proc, /sys and
-    # nvidia-smi: memory is MemTotal - MemAvailable as 1 KiB "pages", the disk
-    # is /, the GPU is nvidia-smi's utilisation and used/total MiB if present.
     iface=$(ip route show default 2> /dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit } }')
     gpu=$(nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits 2> /dev/null | head -n1 | tr -d ' ')
     gpumax=$(( ${gpu:+${gpu##*,}}0 * 1048576 / 10 ))
@@ -97,9 +67,7 @@ fi
     echo --prev
     cat "$state" 2> /dev/null
 } | awk -v now="$now" -v gpumax="${gpumax:-0}" -v iface="$iface" -v state="$state" '
-    # w cells, each full (bg colour8) or empty (bg colour18, base01 — theme.sh
-    # paints that slot), rounded; the percent is centred across them, dark on
-    # full and bar-coloured on empty.
+    # w cells, full (colour8) or empty (colour18), the percent centred across them.
     function bar(p, w,   n, t) {
         n = int(p * w / 100 + 0.5); if (n > w) n = w
         t = sprintf("%d%%", p); t = sprintf("%*s%-*s", int((w - length(t)) / 2), "", w - int((w - length(t)) / 2), t)
@@ -113,8 +81,7 @@ fi
     sec == "--vm" && /^Pages (active|wired down|occupied by compressor):/ { gsub(/\./, "", $NF); used += $NF }
     sec == "--gpu" && /Device/ { sub(/.*=/, ""); gpu = $0 }
     sec == "--gpu" && /memory/ { sub(/.*=/, ""); vram = $0 }
-    # df header rows fail the %$ test, so only the mount row lands here;
-    # field 5 is Capacity with the % (iused/%iused sit right of it).
+    # Header rows fail the %$ test; field 5 is Capacity.
     sec == "--disk" && $5 ~ /%$/ { dsk = $5 + 0; dfree = $4 }
     sec == "--net" { rx = $1; tx = $2 }
     sec == "--prev" { pt = $1; pif = $2; prx = $3; ptx = $4 }

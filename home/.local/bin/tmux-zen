@@ -1,33 +1,23 @@
 #!/bin/sh
-# tmux-zen — zen mode, one switch for the server. On, every window is a
-# carousel of columns: the active column centred at `@zen-width` percent
-# (50), every other column the same size, the previous one left of it and
-# the next one right of it, cut off by the window edges and dimmed as
-# inactive panes are; the rest wait off-screen. The ends wrap. A vertical
-# split stacks inside the column, a horizontal one starts a new column
-# (`@zen_col` on each pane names its column). Off, the spacers go and the
-# columns are tiled side by side again.
+# tmux-zen — zen mode, one switch for the server: every window is a carousel of
+# columns, the active one centred at `@zen-width` percent, its neighbours beside
+# it, cut off by the window edges. A vertical split stacks inside the column, a
+# horizontal one starts a new column.
 #
 #   tmux-zen toggle           switch zen for every window (F5 w z)
-#   tmux-zen apply TARGET     re-fit; the layout, new-window and select-pane
-#                             hooks run it
+#   tmux-zen apply TARGET     re-fit a pane's or window's window (tmux.conf's hooks)
 #   tmux-zen next|prev PANE   focus the next/previous column (F5 →/←)
 #
-# TARGET is a pane or window id. `@zen` and `@zen-width` are global (`-g`)
-# options. A spacer is a pane running `sleep` with `@zen_spacer` set; the
-# status bar's process count and the focus hook skip it. The side panes are
-# floating panes of the frames build, marked `@zen_float`.
+# @zen_col names a pane's column, @zen_spacer marks a spacer (a pane running
+# `sleep`), @zen_float a floated side column.
 # manual → internals/tmux, "F5 w z — zen mode".
 set -u
-# A popup is a floating pane on the frames build (`pane_floating_flag`; stock
-# tmux has no such pane, and an unknown variable is empty), never a real one
-# — unless zen floated it (`@zen_float`).
+# A popup is a floating pane too: not a real one, unless zen floated it.
 real='#{&&:#{!=:#{@zen_spacer},1},#{||:#{!=:#{pane_floating_flag},1},#{==:#{@zen_float},1}}}'
 cmd=${1:-apply}; t=${2:-${TMUX_PANE:-}}
 case $cmd in
 toggle)
-    # The carousel needs the JSON layouts introduced after stable 3.7.
-    # Check before setting @zen or creating spacers on an older server.
+    # Checked before anything changes: the carousel needs tmux 3.8's JSON layouts.
     case $(tmux display -p '#{window_layout}') in
     '{'*) ;;
     *) tmux display 'zen needs tmux 3.8 JSON layouts; use F5 p z to zoom'; exit 1 ;;
@@ -36,8 +26,7 @@ toggle)
     for w in $(tmux list-windows -a -F '#{window_id}'); do "$0" apply "$w"; done
     exit 0 ;;
 next | prev)
-    # The strip is column order (a column's first pane index); the ends
-    # wrap. Selecting fires the after-select-pane hook, which re-fits.
+    # Selecting fires the hook that re-fits.
     p=$(tmux list-panes -t "$t" -f "$real" -F '#{pane_index} #{pane_id} #{?#{@zen_col},#{@zen_col},-} #{pane_active}' | sort -n |
         awk -v d="$cmd" '!($3 in seen) { seen[$3] = ++n; id[n] = $2 } $4 == 1 { k = seen[$3] }
             END { if (!k) k = 1; print id[d == "next" ? k % n + 1 : (k + n - 2) % n + 1] }')
@@ -47,11 +36,9 @@ esac
 [ -n "$t" ] || exit 0
 win=$(tmux display -p -t "$t" '#{window_id}') || exit 0
 
-# One run at a time: a split fires the hook several times at once, and this
-# run's own layout fires it again. `mkdir` is the atomic lock; a later run
-# waits its turn (it may be the one that saw the newest layout) and gives up
-# after ten seconds: under load one tmux command takes a second, and a run
-# that gives up leaves the window wrong. A dead owner's lock is taken over.
+# One run at a time: a split fires the hook several times, and this run's own
+# layout fires it again. A later run waits up to ten seconds, as it may have seen
+# the newest layout; a dead owner's lock is taken over.
 lock=${TMPDIR:-/tmp}/tmux-zen.$(tmux display -p -t "$win" '#{pid}').${win#@}
 n=0
 until mkdir "$lock" 2>/dev/null; do
@@ -65,8 +52,7 @@ trap 'rm -rf "$lock"' EXIT
 
 spacers=$(tmux list-panes -t "$win" -f '#{@zen_spacer}' -F '#{pane_id}')
 reals=$(tmux list-panes -t "$win" -f "$real" -F '#{pane_id}')
-# The last real pane gone leaves only spacers, which would keep the window
-# open: the window goes with it, as it does without zen.
+# Only spacers left: the window goes, as it would without zen.
 [ -z "$reals" ] && [ -n "$spacers" ] && { tmux kill-window -t "$win"; exit 0; }
 idx() { tmux list-panes -t "$win" -f "$1" -F '#{pane_index}' | paste -sd, -; }
 # {"%5":"%5","%7":""}: every real pane's column, $1 when it has none yet.
@@ -77,8 +63,7 @@ kill_spacers() { for p in $spacers; do tmux kill-pane -t "$p"; done; }
 show_borders() { for p in $reals; do tmux set -pu -t "$p" pane-active-border-style; done; }
 if [ "$(tmux show -gqv @zen)" != 1 ]; then
     kill_spacers; show_borders
-    # Floated panes go back into the tiling: the columns side by side in
-    # index order, each column's panes stacked at equal height.
+    # Floated panes back into the tiling: columns side by side, their panes stacked.
     [ -n "$(tmux list-panes -t "$win" -f '#{&&:#{@zen_float},#{pane_floating_flag}}' -F x)" ] || exit 0
     out=$(tmux display -p -t "$win" '#{window_layout}' | jq -c --argjson col "$(cols '#{pane_id}')" '
     .L.w as $W | .L.h as $H |
@@ -103,34 +88,20 @@ for p in $(tmux list-panes -t "$win" -f "#{&&:$real,#{!=:#{@zen_float},1}}" -F '
     tmux set -p -t "$p" @zen_float 1
 done
 
-# The lone pane's seams to the spacers are drawn in its own active style, so
-# they go with `hidden` set on it; the header and frame go with the window's
-# `pane-border-status off` (tmux.conf's `@lone` hook).
+# A lone pane: its seams go with `hidden`, its header with tmux.conf's `@lone`.
 if [ "$(printf '%s\n' "$reals" | grep -c .)" -eq 1 ]; then
     tmux set -p -t "$reals" pane-active-border-style hidden
 else show_borders; fi
 
-# The whole carousel is one `select-layout` of the frames build's JSON
-# layout (`window_layout`, "V":2): every leaf carries its pane index (`i`),
-# so any pane goes in any cell. The tiling is spacer | active column |
-# spacer, the column a `v` stack when it holds more than one pane; every
-# other column floats (`z`) at the active column's size — the previous one
-# left of it and the next one right of it, clipped by the window edge, the
-# rest off-screen at x = width + 2. A float's x/y/w/h are its content, so
-# they copy the active pane's content: on a `separate` border type that is
-# the cell less its left frame column and top and bottom rows (measured:
-# a 60x30 cell holds 59x28); `separate-active` shares the seam with the
-# spacer and insets only at the window edge, so the centre column keeps its
-# width and loses the top and bottom rows (60x28). A pane's column is
-# `@zen_col`; a pane without
-# one is new: in a `v` container it joins a sibling's column (the active
-# pane's when its siblings are containers, a full-width -fv), else it is a
-# column of its own — the jq prints `col PANE COL` lines before the layout.
-# Within a column the order is the current top-to-bottom order, and the
-# centre keeps its heights (a split or a drag) when they still fill the
-# window, else shares it equally; floats always share equally. Popups ride
-# along unchanged, as the parser needs a cell per pane. The geometry is
-# compared first, so apply is a fixed point.
+# The carousel is one `select-layout` of the fork's JSON layout ("V":2). The tiling
+# is spacer | active column | spacer; every other column floats (`z`) at the active
+# column's size, those not beside it off-screen at x = width + 2. A float's x/y/w/h
+# are its content: on a `separate` border the cell less its left column and its top
+# and bottom rows (measured: 60x30 holds 59x28), on `separate-active` 60x28.
+# A pane without `@zen_col` is new: in a `v` container it joins a sibling's column,
+# else it starts one; jq prints those as `col PANE COL` before the layout. The
+# centre keeps its heights while they fill the window. Popups ride along, as the
+# parser needs a cell per pane. Geometry is compared first, so apply is a fixed point.
 pct=$(tmux show -gqv @zen-width); pct=${pct:-50}
 # sepx: the centre column's left frame column; sepy: its top and bottom rows.
 case $(tmux display -p -t "$win" '#{pane-border-type}') in
@@ -179,9 +150,8 @@ out=$(printf '%s\n' "$out" | tail -n 1)
 case $out in
 skip | same) exit 0 ;;
 "spacers "*)
-    # A spacer is a split running `sleep` (not `-f`: on a `separate` border
-    # type it finds "no space" beside a 2-column cell); the split or kill fires
-    # the layout hook, whose run builds the carousel.
+    # Not `-f`: on a `separate` border it finds "no space" beside a 2-column cell. The
+    # split or kill fires the layout hook, whose run builds the carousel.
     n=${out#spacers }
     while [ "$n" -gt 0 ]; do
         s=$(tmux split-window -h -d -P -F '#{pane_id}' -t "$win" -l 2 'sleep 2147483647') || exit 0
@@ -192,10 +162,8 @@ skip | same) exit 0 ;;
     # shellcheck disable=SC2086
     set -- $spacers
     while [ "$n" -lt 0 ]; do tmux kill-pane -t "$1"; shift; n=$((n + 1)); done ;;
-# TRAP: a split between reading window_layout and this select-layout makes
-# the layout stale ("have 4 panes but need 3"). Hooks run this through
-# run-shell -b, which opens view-mode over the active pane on any output or
-# non-zero exit, swallowing the next keys. The split fires the layout hook
-# again, and that queued run fits the current panes, so a stale one is dropped.
+# TRAP: a split since reading the layout makes this one stale, and run-shell opens
+# view-mode over the pane on any output or error. Drop it: that split's own hook
+# fits the current panes.
 *) tmux select-layout -t "$win" "$out" 2>/dev/null || : ;;
 esac

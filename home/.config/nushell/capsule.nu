@@ -1,6 +1,4 @@
-# capsule.nu
-# Why this file is shaped the way it is:
-#   manual → internals/capsule
+# manual → internals/capsule
 
 const CAPSULE_IMAGE = "capsule:latest"
 const CAPSULE_PREFIX = "capsule-"

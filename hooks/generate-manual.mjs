@@ -1,22 +1,10 @@
-// generate-manual.mjs — NOT a deploy hook; run as `sh dotfiles.sh --manual`.
-// Generates the task half and the subject half of the manual from the .nuon
-// files that `help` itself reads, so neither can drift from the shell:
+// Run: sh dotfiles.sh --manual. Generates two halves of the manual from the .nuon
+// files `help` reads; manual/internals/ is hand-written and not touched.
 //
 //   manual/guide/<task>.md       task order, from tasks.nuon + `task`/`step`
 //   manual/reference/<topic>.md  subject order, from topics.nuon + `topic`
 //
-// Output is PLAIN markdown under the deploy source, so `rr` ships
-// it to ~/.config/nushell/help/manual and `?` (the `docs` tv channel) greps it
-// line by line and opens the hit in nvim. There is no site and no build step
-// beyond this file — that is the whole point of it being markdown.
-//
-// manual/internals/ is hand-written and NOT touched here.
-//
-// Entries sharing a `does` id are two routes to one capability (a key and a
-// command) and render as ONE block on the guide, which is what stops the same
-// thing being listed twice.
-//
-// Run: sh dotfiles.sh --manual
+// Entries sharing a `does` id (a key and a command) render as one guide block.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -41,9 +29,7 @@ const slug = (s) =>
 const inv = (e) => e.cmd ?? e.key ?? e.title
 const isConcept = (e) => e.kind === 'concept'
 
-// A `|` inside a table cell ends the cell, even within a code span, and the
-// rest of the invocation then reaches the renderer as text — `<leader>| and
-// <leader>-` is the entry that finds this. GFM takes `\|` as a literal pipe.
+// A `|` ends a table cell even within a code span.
 const cell = (s) => String(s ?? '').replace(/\|/g, '\\|')
 
 const MODE = { shell: 'shell', terminal: 'terminal', container: 'container' }

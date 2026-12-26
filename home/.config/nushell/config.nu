@@ -1,11 +1,6 @@
-# config.nu — the one nushell config the whole shell shares.
-#
-# Ten named anchors in a load-bearing order; sections append at their anchor.
-# Why any of this is shaped the way it is: manual → internals/nushell.
-# Read it before changing a line marked TRAP.
-#
-# nushell binds names at PARSE time: `def`s are predeclared block-wide
-# (order-free); `alias` and `source` bind textually (order is load-bearing).
+# config.nu — manual → internals/nushell. Read it before changing a TRAP line.
+# nushell binds names at PARSE time: `def`s are order-free within a block, but
+# `alias` and `source` bind textually, so the section order is load-bearing.
 
 # ── CONFIG ──
 $env.config = {
@@ -14,8 +9,7 @@ $env.config = {
     cursor_shape: {
         emacs: block
     }
-    # `rm` goes to the macOS Trash, scripts included — a script that deletes a
-    # file the user never typed needs `-p` to unlink. See internals/nushell.
+    # to the macOS Trash, scripts included; `-p` unlinks
     rm: { always_trash: true }
     table: {
         mode: rounded
@@ -39,18 +33,15 @@ $env.config = {
         }
     }
     filesize: { unit: binary }
-    # OFF: reedline's kitty query reply leaks through the WezTerm pty as a
-    # literal `^[[?0u` — costs control+letter, hence Alt-R not Ctrl-Shift-R.
+    # OFF: reedline's kitty query reply leaks through the WezTerm pty as `^[[?0u`.
     use_kitty_protocol: false
     shell_integration: {
-        # OFF: starship's two-line prompt plus reedline re-marking paints
-        # phantom blank lines. osc7 stays ON — it reports cwd to the multiplexer.
+        # OFF: reedline re-marking a two-line prompt paints phantom blank lines.
         osc133: false
         osc633: false
         osc7: true
     }
-    # Empty: two sections append a PWD closure each, so two appends never
-    # conflict the way two edits to one body could.
+    # Empty: two sections append a PWD closure each.
     hooks: {
         env_change: { PWD: [] }
     }
@@ -63,7 +54,7 @@ alias g = git
 alias lg = lazygit
 alias nv = nvim
 alias vi = nvim
-# nn: a fresh timestamped note in ~/.notes for ideas, infos, tasks.
+# a fresh timestamped note in ~/.notes
 def nn [] {
     let dir = ("~/.notes" | path expand)
     mkdir $dir
@@ -75,8 +66,7 @@ alias q = exit
 alias ":q" = exit
 alias "/exit" = exit
 
-# rr — pull the repo and deploy: copy home/ over $HOME, then the hooks
-# (dotfiles.sh). The repo path rides an env var set in env.nu.
+# pull the repo and deploy it
 def rr [] {
     git -C $env.DOTFILES pull
     sh ($env.DOTFILES | path join "dotfiles.sh")
@@ -93,8 +83,7 @@ def cf [file: path] {
 
 # ── LISTING ──
 
-# Glyphs are MACHINE-COPIED from nvim-web-devicons (lazy-lock.json pin), never
-# hand-typed. Dirs carry none — nothing in the dependency tree has a folder glyph.
+# Copied from nvim-web-devicons (lazy-lock.json pin). Directories have none.
 const LS_ICONS = {
     rs: "", js: "", mjs: "", cjs: "", ts: "", tsx: "", jsx: "",
     py: "", go: "", lua: "", rb: "", php: "", java: "", c: "", h: "",
@@ -112,11 +101,9 @@ const LS_ICONS = {
 
 const LS_ICON_DEFAULT = ""
 
-# TRAP: MUST precede `def ls` — alias targets bind textually, so this keeps
-# core-ls pointing at the builtin and stops the wrapper recursing.
+# TRAP: before `def ls`, so core-ls stays the builtin and the wrapper cannot recurse.
 alias core-ls = ls
 
-# The icon overlay only — directory sizes are the builtin's own `--du`.
 def decorate-ls []: table -> table {
     $in
     | sort-by type modified
@@ -132,10 +119,8 @@ def decorate-ls []: table -> table {
     | move icon --before name
 }
 
-# Flags redeclared, not --wrapped, so the builtin reparses them — `-d`/`-D`
-# keep the builtin's own meaning (`-d` disk usage, `-D` the directory
-# itself). Only a leading `~` is expanded; a full `path expand` would
-# absolutize `.`.
+# Flags are redeclared, not --wrapped, so the builtin parses them. Only a leading
+# `~` is expanded: a full `path expand` would absolutize `.`.
 def ls [
     --all (-a)
     --long (-l)
@@ -160,12 +145,9 @@ def la [path: string = "."] { ls -a $path }
 # ── FUNNEL ──
 source ~/.config/nushell/dirstack.nu
 
-# Every kind of navigation — real cd, zoxide jumps, picker jumps, the
-# bare-word fallback — lands here, the one place the start dir is recorded.
-# A BLANK keypress confirms creating a missing dir; any other key aborts.
-#
-# TRAP: `let reply`, never `ans` — that became a builtin variable name in
-# nushell 0.115 and the collision broke this machine's login shell.
+# Every navigation lands here: cd, zoxide, pickers, the bare-word fallback.
+# A blank key confirms creating a missing dir; any other aborts.
+# TRAP: never name a variable `ans`: a builtin since nushell 0.115.
 def --env mkcd [dir?: path] {
     let target = if ($dir | is-empty) { $env.HOME
     } else if $dir == "-" { "-"
@@ -182,17 +164,13 @@ def --env mkcd [dir?: path] {
     _startdir_save $env.PWD
 }
 
-# TRAP: after the def (so `cd` inside mkcd stays the builtin) and BEFORE
-# GENERATED — the generated zoxide init binds `cd` at ITS parse time, so a
-# zoxide jump after that point would silently bypass this funnel.
+# TRAP: after the def, so `cd` inside mkcd is the builtin, and before GENERATED,
+# whose zoxide init binds `cd` when it is parsed.
 alias cd = mkcd
 
 # ── HOOKS ──
-# TUI SNIFF — a full-screen tool that crashed mid-render leaves the pty
-# half-raw, and `stty sane` in the PWD hook below repairs that. The repair
-# is needed only after a TUI ran, so this marks those commandlines and the
-# hook pays the spawn only then — not on every cd. Internal launches (tv
-# from a keybinding, nvim from `z notes.md`) set the same mark themselves.
+# A full-screen tool that crashed leaves the pty half-raw. This marks the
+# commandlines that ran one; only then does the PWD hook pay for `stty sane`.
 const TUI_WORDS = [
     tv nvim vi nv nn y yazi lazygit lg btop htop fzf less more man claude cc cr
 ]
@@ -209,11 +187,8 @@ $env.config.hooks.pre_execution = (
 )
 
 # ── PANE KEY ENCODING ──
-# The tv def (finder.nu) enables modifyOtherKeys (csi-u) for its pane so
-# ctrl-. reaches television, and restores it when the picker exits. If
-# nushell itself is interrupted in between, this fires on the next prompt
-# instead: reedline does not speak csi-u, so a pane left enabled eats
-# ctrl-key chords.
+# `tv` (finder.nu) turns on modifyOtherKeys for its pane. If it was interrupted
+# before restoring it, this does: reedline does not speak csi-u.
 $env.config.hooks.pre_prompt = (
     ($env.config.hooks.pre_prompt? | default [])
     | append {||
@@ -224,9 +199,8 @@ $env.config.hooks.pre_prompt = (
     }
 )
 
-# TRAP: THE DIRSTACK APPEND MUST STAY FIRST. An error in a PWD closure aborts
-# every closure appended after it, on every fire — the dirstack survives a
-# failing listing only by being appended ahead of it.
+# TRAP: the dirstack append stays FIRST: an error in a PWD closure aborts every
+# closure after it.
 $env.config.hooks.env_change.PWD = (
     $env.config.hooks.env_change.PWD
     | append {|before, after|
@@ -240,19 +214,14 @@ $env.config.hooks.env_change.PWD = (
     $env.config.hooks.env_change.PWD
     | append {|before, after|
         if $before != null and $after != $before and $nu.is-interactive {
-            # `stty sane` ONLY when the TUI sniff (or an internal launcher)
-            # marked a full-screen run — a ~50ms spawn per cd buys nothing in
-            # the normal case, and Sane mode is a no-op when it does run.
-            # `which`, not `e> /dev/null` — with no child to spawn, nushell
-            # raises external_command before any redirect can guard it.
+            # A ~50 ms spawn. `which`, not `e> /dev/null`: with nothing to spawn, nushell
+            # raises before a redirect can guard it.
             if ($env._TUI_RAN? | default "" | is-not-empty) {
                 $env._TUI_RAN = ""
                 if (which stty | is-not-empty) { ^stty sane e> /dev/null }
             }
-            # TRAP: the width test is a HANG guard — at 0 columns an EMPTY
-            # directory spins the shell at 100% CPU, and `try` catches
-            # neither that nor the noise. `print` is required: the hook
-            # runner discards a closure's return value.
+            # TRAP: the width test guards a HANG: at 0 columns an empty directory spins the
+            # shell at 100% CPU. `print`, as the hook runner discards a closure's value.
             if ($env._NAV? | default "" | is-empty) and (term size).columns > 0 {
                 try { la | print }
             }
@@ -261,22 +230,15 @@ $env.config.hooks.env_change.PWD = (
 )
 
 # ── GENERATED ──
-# Generated at deploy time by hooks/generate-shell-init.sh so shell start does
-# no setup work.
-#
-# TRAP: a `source` of a MISSING file is a parse error that DISCARDS THIS
-# WHOLE FILE, so the generator always writes all three, empty if the tool is
-# missing. starship's init is gone with starship itself (prompt.nu draws the
-# prompt) — the generator deletes its stale file, and no source remains.
+# Written by hooks/generate-shell-init.sh.
+# TRAP: a `source` of a MISSING file discards this WHOLE file, so the generator
+# always writes both, empty if the tool is missing.
 source ~/.cache/nushell/init/zoxide.nu
 source ~/.cache/nushell/init/television.nu
 
 # ── MODULES ──
-# One line per module that EXISTS (see GENERATED for why).
-#
-# TRAP: order resolves a real cycle — recents.nu parses ABOVE zoxide.nu and
-# finder.nu (both call _recents_add); quicklist.nu parses BELOW finder.nu
-# (it calls finder's defs).
+# TRAP: recents.nu before zoxide.nu and finder.nu (they call _recents_add),
+# quicklist.nu after finder.nu.
 source ~/.config/nushell/pass.nu
 source ~/.config/nushell/claude.nu
 source ~/.config/nushell/recents.nu
@@ -289,22 +251,16 @@ source ~/.config/nushell/gitseg.nu
 source ~/.config/nushell/prompt.nu
 
 # ── PROMPT ──
-# prompt.nu draws the prompt (it registers PROMPT_COMMAND at its end, no
-# starship spawn on any render). TRAP: it must be the LAST module — its
-# defs call gitseg's cross-file defs, and a `source`d def does not exist at
-# parse time until its file has been sourced.
+# TRAP: the last module: it calls gitseg's defs, which exist only once sourced.
 
-# TRAP: these three live HERE, not in help.nu — `use std/help` and `def
-# help` in ONE file fail at parse (predeclaration resolves std's @example
-# against our signature). `core-help` must precede the shadow.
+# TRAP: not in help.nu: `use std/help` and `def help` in one file fail to parse.
+# `core-help` precedes the shadow.
 use std/help
 alias core-help = help
 source ~/.config/nushell/help.nu
 
 # ── THEME ──
-# The palette is terminal-wide (theme.sh writes every client tty on attach),
-# so no shell re-asserts it. `theme` picks with a live preview; Esc repaints
-# the current scheme. `theme toggle` is F5 t t.
+# `theme` picks with a live preview, `theme toggle` is F5 t t.
 def theme [sub?: string] {
     let sh = ($nu.home-dir | path join ".config/tinted-theming/tinty/theme.sh")
     if $sub == "toggle" { ^$sh --toggle; return }
@@ -312,13 +268,9 @@ def theme [sub?: string] {
 }
 
 # ── SCREEN ──
-# The prompt starts at the BOTTOM of the pane, not the top: a fresh shell and
-# every `clear` park the cursor on the second-to-last row (the prompt is two
-# lines), so output grows upward from the first command on. Plain CUP, no
-# newlines: newlines would scroll blank rows into tmux's scrollback.
-# Ctrl-L is rebound below to this `clear`; reedline's own `clearscreen`
-# would home the cursor again. `core-clear` precedes the shadow, as with
-# `core-help`.
+# A fresh shell and `clear` park the prompt at the BOTTOM of the pane, so output
+# grows upward. A cursor move, not newlines, which would scroll blank rows into
+# the scrollback. Ctrl-L is bound to this below.
 alias core-clear = clear
 def _screen_bottom [] {
     let rows = (try { (term size).rows } catch { return })
@@ -331,11 +283,9 @@ def clear [--keep-scrollback (-k)] {
 if $nu.is-interactive { _screen_bottom }
 
 # ── KEYBINDINGS ──
-# LAST: reedline keeps the LATER of duplicate (modifier, keycode) records, so
-# these beat tv's generated Ctrl-T/Ctrl-R. Append, never interleave. Arrows try
-# menuup/menudown first. `name: quicklist` is named by a manual entry.
-# TRAP: `tv_completion`'s `event: null` is what frees Ctrl-T from tv's
-# `tv_smart_autocomplete` — dropping the record hands the key back to tv.
+# LAST: reedline keeps the later of two records for a key, so these beat tv's.
+# `name: quicklist` is named by a manual entry.
+# TRAP: `tv_completion`'s `event: null` frees Ctrl-T from tv's own binding.
 const KB_MODES = [vi_normal vi_insert emacs]
 
 $env.config = (

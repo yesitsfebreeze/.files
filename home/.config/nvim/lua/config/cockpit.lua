@@ -1,4 +1,4 @@
--- manual → internals/tmux, "Double Space".
+-- Double Space opens the cockpit: docs/terminal-latency.md.
 local M = {}
 local last, pending
 local function now() return vim.uv.hrtime() / 1e6 end

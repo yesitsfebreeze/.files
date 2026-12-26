@@ -1,6 +1,4 @@
-# zoxide.nu
-# Why this file is shaped the way it is:
-#   manual → internals/nushell-modules
+# manual → internals/nushell-modules
 
 def --env _z_jump [rest: list<string>] {
     if ($rest | is-empty) or ($rest == ['-']) or (

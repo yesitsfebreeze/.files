@@ -1,22 +1,15 @@
 #!/bin/bash
-# The `wallpaper` channel of the F5 t w picker. wezterm-bg owns the image;
-# this lists ~/wallpapers and previews a row by putting it behind the terminal.
-# manual → internals/wezterm, Background.
+# The F5 t w picker over ~/wallpapers. manual → internals/wezterm, Background.
 #
-#   wallpaper.sh --list       images in ~/wallpapers, the current one first, `off` last
+#   wallpaper.sh --list       images, the current one first, `off` last
 #   wallpaper.sh --preview F  put F behind every window (wezterm-bg F), header below
 #   wallpaper.sh --apply F    keep F
-#   wallpaper.sh dark|blur|tint ±N  nudge darkness, blur (px) or theme tint (%),
-#                       print the header
+#   wallpaper.sh dark|blur|tint ±N  nudge darkness, blur (px) or theme tint (%)
 #   wallpaper.sh              put back what the picker opened on (Esc)
 #
-# A preview IS a wezterm-bg apply — wezterm.lua's reload watch repaints every
-# window — so the state the picker opened on is parked in background.orig and
-# Esc re-renders it. An empty .orig means there was no image.
-#
-# On Omarchy `wallpaper-desktop` adds that desktop's wallpapers to the list, as
-# theme/file rows, and a kept image becomes the desktop wallpaper as well. The
-# desktop is not previewed, and `off` leaves it alone.
+# A preview IS a wezterm-bg apply, so the state the picker opened on is parked in
+# background.orig; empty means there was no image. On Omarchy the list has the
+# desktop's wallpapers too, and a kept image becomes the desktop's (not `off`).
 
 DIR="$HOME/.local/state/wezterm"
 STATE="$DIR/background.txt"

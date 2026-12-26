@@ -1,11 +1,5 @@
--- lua/config/insert.lua
--- Why this file is shaped the way it is:
---   manual → internals/neovim
---
--- One rule for every path that puts the editor in Insert (opening a buffer,
--- Esc, closing the leader): only a plain editable file gets Insert. Every
--- other screen stays in Normal: oil, :Lazy, :Mason, help, quickfix, man,
--- checkhealth, terminal, pickers, plugin floats, fugitive, diffview.
+-- manual → internals/neovim
+-- Only a plain editable file gets Insert; every other screen stays in Normal.
 local M = {}
 
 function M.editable(buf)
@@ -16,11 +10,10 @@ function M.editable(buf)
   if vim.bo[buf].buftype ~= "" or not vim.bo[buf].modifiable or vim.bo[buf].readonly then
     return false
   end
-  -- Plugin buffers are named like oil:// or fugitive://; real files are not.
+  -- Plugin buffers are named like oil://.
   return not vim.api.nvim_buf_get_name(buf):match("^%a[%w+.-]*://")
 end
 
--- Insert in a plain file; anywhere else leave the current mode for Normal.
 function M.start()
   if M.editable() then
     vim.cmd("startinsert")

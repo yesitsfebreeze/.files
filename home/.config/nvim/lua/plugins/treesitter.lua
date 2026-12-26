@@ -1,6 +1,4 @@
--- lua/plugins/treesitter.lua
--- Why this file is shaped the way it is:
---   manual → internals/neovim
+-- manual → internals/neovim
 
 return {
   "nvim-treesitter/nvim-treesitter",

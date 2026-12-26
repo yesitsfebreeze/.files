@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 
-# executable_setup-credentials.sh
-# Why this file is shaped the way it is:
-#   manual → internals/capsule
+# manual → internals/capsule
 
 
 set -eu

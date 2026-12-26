@@ -1,6 +1,4 @@
-# history.nu
-# Why this file is shaped the way it is:
-#   manual → internals/nushell-modules
+# manual → internals/nushell-modules
 
 def _hist_cwd [] {
     if not ($nu.history-path | path exists) { return [] }

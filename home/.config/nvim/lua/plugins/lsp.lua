@@ -1,6 +1,4 @@
--- lua/plugins/lsp.lua
--- Why this file is shaped the way it is:
---   manual → internals/neovim
+-- manual → internals/neovim
 
 return {
   {
@@ -22,9 +20,8 @@ return {
         capabilities = require("blink.cmp").get_lsp_capabilities(),
       })
 
-      -- Its own target directory, deliberately: with the default, the editor's
-      -- cargo check takes the same lock every terminal build in the tree is
-      -- waiting on, and one open buffer stalls every other session's build.
+      -- Its own target directory: with the default, the editor's cargo check holds the
+      -- lock every terminal build waits on.
       vim.lsp.config("rust_analyzer", {
         settings = { ["rust-analyzer"] = { cargo = { targetDir = true } } },
       })

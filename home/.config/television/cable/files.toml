@@ -14,7 +14,6 @@ command = [
 command = "bat -n --color=always '{}'"
 env = { BAT_THEME = "ansi" }
 
-# ctrl-x lists every action by name; the common ones have a key too.
 [keybindings]
 shortcut = "f1"
 f12 = "actions:edit"
@@ -26,7 +25,7 @@ ctrl-g = "actions:move"
 description = "Opens the selected entries with the default editor (falls back to vim)"
 command = "${EDITOR:-nvim} '{}'"
 shell = "bash"
-# use `mode = "fork"` if you want to return to tv afterwards
+# `mode = "fork"` returns to tv afterwards.
 mode = "execute"
 
 [actions.goto_parent_dir]
@@ -34,7 +33,7 @@ description = "Re-opens tv in the parent directory"
 command = "tv files .."
 mode = "execute"
 
-# Actions exit tv and write nothing to stdout: tv-go reads stdout as the pick.
+# Nothing on stdout: tv-go reads stdout as the pick.
 [actions.copy_content]
 description = "Copy the file's contents to the clipboard"
 command = "pbcopy < '{}'"

@@ -1,6 +1,4 @@
--- lua/config/lazy.lua
--- Why this file is shaped the way it is:
---   manual → internals/neovim
+-- manual → internals/neovim
 
 local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
 if not (vim.uv or vim.loop).fs_stat(lazypath) then

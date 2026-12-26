@@ -1,9 +1,6 @@
 #!/bin/sh
-# open — hand a URL or file to the desktop, by the one name every caller
-# uses (tmux-copy-open-link, ^open in nushell). macOS runs the system open.
-# WSL gives it to Windows: explorer.exe by full path (the Windows PATH is not
-# appended inside WSL), a local file translated by wslpath first. Other Linux,
-# xdg-open. Shadows Linux /usr/bin/open (openvt), which nothing here wants.
+# open — hand a URL or file to the desktop. Shadows Linux /usr/bin/open (openvt).
+# WSL: explorer.exe by full path, as the Windows PATH is not appended.
 [ "$(uname -s)" = Darwin ] && exec /usr/bin/open "$@"
 if grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; then
     for a; do

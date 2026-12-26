@@ -1,13 +1,5 @@
-# The one capsule dev-image definition (01-capsule/02-dev-image, task C.1).
-# chezmoi deploys this file to ~/.config/capsule/Dockerfile; the capsule CLI
-# (C.2) builds from that path and hashes it for rebuild detection.
-#
-# Layer order is the contract: cheapest-changing last, so editing the final
-# config layer invalidates nothing above it.
-#
-# The toolbox is closed. No COPY/ADD: the build context stays empty, so no
-# host file — and no credential — can enter a layer; credentials arrive by
-# mount.
+# The capsule dev image. Layers run cheapest-changing last. No COPY/ADD: the
+# build context stays empty, so no host file or credential can enter a layer.
 
 FROM ubuntu:24.04
 
@@ -15,10 +7,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     TERM=xterm-256color \
     LANG=C.UTF-8
 
-# 1 — apt toolbox: R2 (ripgrep fd-find fzf tmux neovim bat git build-essential
-#     python3 python3-pip zsh) + the support set (curl ca-certificates sudo
-#     openssh-client). Ubuntu names the fd-find/bat binaries fdfind/batcat;
-#     symlink both to their real names (same convention as install.sh §1).
+# 1 — apt toolbox. Ubuntu names fd and bat fdfind and batcat, hence the symlinks.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ripgrep fd-find fzf tmux neovim bat git build-essential \
@@ -28,22 +17,18 @@ RUN apt-get update \
     && ln -sf "$(command -v batcat)" /usr/local/bin/bat \
     && rm -rf /var/lib/apt/lists/*
 
-# 2 — eza: not in Ubuntu 24.04's archive. Release tarball for the build
-#     architecture: ARCH derives from uname -m, never a literal in the URL —
-#     the legacy image pinned one architecture's tarball and that is exactly
-#     the break this rule prevents.
+# 2 — eza: not in Ubuntu 24.04's archive; the release for the build architecture
 ARG EZA_VERSION=v0.23.5
 RUN ARCH="$(uname -m)" \
     && curl -fsSL "https://github.com/eza-community/eza/releases/download/${EZA_VERSION}/eza_${ARCH}-unknown-linux-gnu.tar.gz" \
        | tar -xz -C /usr/local/bin
 
-# 3 — Node: NodeSource current LTS (R3, major >= 22).
+# 3 — Node: current LTS
 RUN curl -fsSL https://deb.nodesource.com/setup_lts.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/*
 
-# 4 — agents (R4): Claude Code via npm; OpenCode via its installer, with the
-#     binary landing in /usr/local/bin/opencode wherever the installer put it.
+# 4 — agents. OpenCode's installer picks its own place; link it into PATH.
 RUN npm install -g @anthropic-ai/claude-code
 RUN curl -fsSL https://opencode.ai/install | bash \
     && { command -v opencode > /dev/null \
@@ -52,20 +37,17 @@ RUN curl -fsSL https://opencode.ai/install | bash \
               /usr/local/bin/opencode; } \
     && command -v opencode > /dev/null
 
-# 5 — oh-my-zsh, system-wide in /opt so the runtime user reads it (R1). Not
-#     user-writable, so omz never attempts its self-update in a capsule.
+# 5 — oh-my-zsh in /opt, not user-writable, so it never updates itself
 ENV ZSH=/opt/oh-my-zsh
 RUN sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended \
     && chmod -R 755 /opt/oh-my-zsh
 
-# 6 — user (R5): unprivileged dev, passwordless sudo via a 0440 drop-in.
+# 6 — user: unprivileged, passwordless sudo
 RUN useradd -m -s "$(command -v zsh)" dev \
     && printf 'dev ALL=(ALL:ALL) NOPASSWD: ALL\n' > /etc/sudoers.d/dev \
     && chmod 0440 /etc/sudoers.d/dev
 
-# 7 — config layer, LAST: bake dev's .zshrc so zsh never shows the
-#     zsh-newuser-install prompt. Container-only config; the host zshrc is
-#     not ported (R1). Editing this layer must reuse every layer above.
+# 7 — dev's .zshrc, so zsh never shows its newuser prompt
 RUN <<'EOS'
 cat > /home/dev/.zshrc <<'ZSHRC'
 export ZSH=/opt/oh-my-zsh

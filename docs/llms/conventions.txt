@@ -4,8 +4,7 @@ Last updated: 2026-09-29
 
 ## The shape
 
-AGENTS.md is the contract (CLAUDE.md symlinks it). LLMs.txt is the index
-for agents; docs/llms/*.txt explain how each subsystem works — UPDATE THE
+LLMs.txt is the index for agents; docs/llms/*.txt explain how each subsystem works — UPDATE THE
 TXT IN THE SAME CHANGE AS THE BEHAVIOR, the same way a manual entry rides
 along with a keybinding change.
 
@@ -25,10 +24,14 @@ along with a keybinding change.
 
 - TRAP comments explain the one measured fact that keeps a line the way
   it is; a comment without a measurement behind it is prose, not a TRAP.
+- Comments are short: usage, TRAPs, and what the code cannot say. The long
+  story belongs in the manual's internals/, once.
+- Two scripts that need the same lines share a file: hooks/lib.sh,
+  ~/.config/shell/{fzf,word}.sh.
 - `which X` before spawning X, never `e> /dev/null` — nushell raises
   external_command before any redirect can guard it.
 - Module files parse standalone (`nu -n -c 'source f'`) and carry the
-  "manual -> internals/..." pointer as their second line.
+  "manual -> internals/..." pointer at the top.
 - A `source`d def does not exist at parse time until its file is sourced
   — module order in config.nu is load-bearing and commented there.
 - Atomic writes: tmp file in the same directory, then mv (rename).

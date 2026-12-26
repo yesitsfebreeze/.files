@@ -62,8 +62,8 @@ the remainder as a to-do rather than a failure.
 
 ## The generated shell init
 
-`config.nu` only `source`s three files out of `~/.cache/nushell/init`, so
-launching a shell does no setup work; `run_after_generate-shell-init.sh`
+`config.nu` only `source`s two files out of `~/.cache/nushell/init`, so
+launching a shell does no setup work; `hooks/generate-shell-init.sh`
 writes them once per apply. Three things in that script look odd and are not:
 
 1. **The directory is a literal `$HOME/.cache/nushell/init`, and
@@ -71,7 +71,7 @@ writes them once per apply. Three things in that script look odd and are not:
    at *parse* time and cannot read `$env`, so `config.nu` physically cannot
    write `source ($env.XDG_CACHE_HOME | path join ...)`. A generator that
    honoured the variable while the shell could not would write to one
-   directory and source from another — three failing `source` lines at every
+   directory and source from another — two failing `source` lines at every
    shell start. One hardcoded path on both sides cannot diverge.
 
 2. **PATH order follows the shell, not the installer.** Homebrew's shellenv is
@@ -94,7 +94,7 @@ half-written one is a parse error in every shell.
 
 ## Registering the MCP server
 
-`run_after_register-mcp.sh` writes top-level `mcpServers` in `~/.claude.json`,
+`hooks/register-mcp.sh` writes top-level `mcpServers` in `~/.claude.json`,
 not `~/.claude/settings.json`. The upstream README says settings.json and it is
 wrong: a block there is ignored and `claude mcp list` reports no servers.
 `env -u CLAUDE_CONFIG_DIR` is load-bearing — the multi-login profile model sets
@@ -108,7 +108,7 @@ Kern owns model discovery and routing. Launch `kern`; configure connections in i
 
 ## Syncing the plugin set across logins
 
-`run_after_sync-claude-plugins.sh` unions `enabledPlugins` and
+`hooks/sync-claude-plugins.sh` unions `enabledPlugins` and
 `extraKnownMarketplaces` across `~/.claude/settings.json` and every profile's
 settings.json, then writes the union back to all of them. Plugins install once,
 globally (`~/.claude/plugins` is symlinked into each profile), but the enable

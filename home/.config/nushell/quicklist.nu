@@ -1,6 +1,4 @@
-# quicklist.nu
-# Why this file is shaped the way it is:
-#   manual → internals/nushell-modules
+# manual → internals/nushell-modules
 
 def _recents_entry [line: string] {
     let f = ($line | split row (char tab))
@@ -17,7 +15,7 @@ def --env _recents_open [entry] {
         print $"quicklist: a ($entry.channel) entry is not openable by type — press ctrl-r to replay it in ($entry.cwd)"
         return
     }
-    # fd and rg print paths relative to where tv ran: expand them there.
+    # fd and rg print paths relative to where tv ran.
     _finder_open (do {
         if ($entry.cwd | path type) == "dir" { cd $entry.cwd }
         _finder_decode { produces: $entry.kind, results: [$entry.value] }
@@ -40,7 +38,7 @@ export def --env quicklist [] {
         $env._TUI_RAN = "1"   # tv takes the screen
         tv quicklist --input-header "recents    [enter] open   [ctrl-r] replay in its dir   [esc] back" --keybindings 'enter="confirm_selection"' --expect ctrl-r
     } catch { "" })
-    # --expect prints a key line only for ctrl-r; Enter prints the row alone.
+    # --expect prints a key line only for ctrl-r.
     let lines = ($raw | lines | where { |l| ($l | str trim) != "" })
     let replay = (($lines | get -o 0) == "ctrl-r")
     let row = ($lines | skip (if $replay { 1 } else { 0 }) | get -o 0 | default "")

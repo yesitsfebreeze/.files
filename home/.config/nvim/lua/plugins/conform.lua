@@ -1,6 +1,4 @@
--- lua/plugins/conform.lua
--- Why this file is shaped the way it is:
---   manual → internals/neovim
+-- manual → internals/neovim
 
 return {
   "stevearc/conform.nvim",

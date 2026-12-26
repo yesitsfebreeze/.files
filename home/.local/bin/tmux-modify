@@ -1,38 +1,21 @@
 #!/bin/bash
-# tmux-modify — the transform half of modify mode (F5 m, tmux copy mode).
-# Copy mode is not only a copier: with a selection open, `c` arms a transform
-# key (tmux.conf's `modify` table) and the letter says what to do to the
-# selection — `c` lower, `C` upper, `s` snake, `k` kebab, `p` Pascal, `t`
-# title, `a` raw. A transform does NOT deliver anything: the rewritten piece
-# is appended to the hold buffer, one piece per line, so several can be
-# taken — one per selection, across panes and windows — before anything is
-# typed. `t` at navigation level types the whole hold at the pane's prompt,
-# space-joined, and clears it; `x` clears it untouched. The hold lives in
-# $state/tmux/modify.txt and survives leaving the mode: collect, hide a
-# pane, collect elsewhere, type.
+# tmux-modify — transform a copy-mode selection into the hold buffer (F5 m, `c`,
+# then a letter). Pieces collect one per line, across panes; `t` types them
+# space-joined at the prompt, `x` drops them. manual → guide/copy.
 #
-#   tmux-modify TRANSFORM CLIENT PANE SOCKET   (armed key: pipe the selection)
-#   tmux-modify in TRANSFORM CLIENT PANE SOCKET   (the pipe child: stdin is
-#                the selection; transform, append, unarm, say how many)
-#   tmux-modify type CLIENT PANE SOCKET       (t: type the hold at the prompt)
-#   tmux-modify clear CLIENT PANE SOCKET      (x: empty the hold)
+#   tmux-modify TRANSFORM CLIENT PANE SOCKET      pipe the selection
+#   tmux-modify in TRANSFORM CLIENT PANE SOCKET   the pipe child, on stdin
+#   tmux-modify type CLIENT PANE SOCKET           type the hold
+#   tmux-modify clear CLIENT PANE SOCKET          empty the hold
 #
-# TRAP: every exec costs ~80 ms on this host (2026-09-23), so the parent is
-# one tmux call and the child is three.
-# The socket is an ARGUMENT, never derived: the pipe child does carry a
-# $TMUX pointing at this server (measured 2026-10-05), but explicit beats
-# derived — no path here trusts an environment it was handed.
-# manual → guide/copy (terminal.nuon, the modify-mode entry).
+# TRAP: an exec cost ~80 ms on the Mac: one tmux call here, three in the child.
 
-# TRAP: /bin/bash on this machine is 3.2 (measured), so no ${var^} — the
-# one-letter capitalisation goes through tr.
+# TRAP: macOS bash is 3.2: no ${var^}.
 cap() { printf '%s' "${1:0:1}" | tr '[:lower:]' '[:upper:]' | tr -d '\n'; printf '%s' "${1:1}"; }
 
-# one PIECE: newline-squeezed, end-trimmed — a line selection pads to the
-# pane edge and a multi-line selection carries real newlines.
+# A line selection pads to the pane edge; several lines carry real newlines.
 clean() { printf '%s' "$1" | tr '\n' ' ' | sed -E 's/ +$//; s/^ +//; s/  +/ /g'; }
 
-# TRANSFORM PIECE — the same set VS Code leader mode had (cc cC cs ck cp ct).
 transform() {
     t=$(clean "$2")
     case $1 in
@@ -63,12 +46,9 @@ MODE=${1:?tmux-modify: no mode}
 # ── armed key: pipe the selection into an instance of this script ──────────
 if [ "$MODE" != in ] && [ "$MODE" != type ] && [ "$MODE" != clear ]; then
     T=$1 CLIENT=${2:?} PANE=${3:?} SOCKET=${4:?}
-    # No selection is not an error — unarm and say so, the user may have
-    # pressed c on the way to something else.
     [ "$(tmux -S "$SOCKET" display -p -t "$PANE" '#{selection_present}')" = 1 ] \
         || { unarm; say "no selection"; exit 0; }
-    # copy-pipe: captures the selection, CLEARS it, stays in the mode, and
-    # pipes the exact bytes to the child (man tmux, copy-pipe).
+    # copy-pipe clears the selection but stays in the mode.
     exec tmux -S "$SOCKET" send-keys -t "$PANE" -X copy-pipe \
         "$0 in $T $CLIENT $PANE $SOCKET"
 fi
@@ -86,11 +66,9 @@ in)
 type)
     CLIENT=${2:?} PANE=${3:?} SOCKET=${4:?}
     if [ ! -s "$state" ]; then say "nothing held"; exit 0; fi
-    # TRAP: a pane sitting in a mode swallows sent keys — cancel first, the
-    # same ordering as copy-mode-vi s → tmux-claude-resume.
+    # TRAP: a pane in a mode swallows sent keys: cancel first.
     tmux -S "$SOCKET" send-keys -t "$PANE" -X cancel
     text=$(tr '\n' ' ' < "$state" | sed -E 's/ +$//')
-    # `--` guards a piece that begins with a dash.
     tmux -S "$SOCKET" send-keys -t "$PANE" -l -- "$text"
     : > "$state"
     ;;

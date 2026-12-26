@@ -1,10 +1,6 @@
 #!/bin/sh
-# pbcopy — the one clipboard sink every caller names (tmux.conf's @copy-pipe,
-# config.nu's cf, envs). macOS runs the system pbcopy. Elsewhere (Linux, WSL)
-# the text travels as OSC 52 to the terminal you sit at, so WezTerm on Windows
-# fills the Windows clipboard: inside tmux through `load-buffer -w`, which
-# sends it to the client's terminal and keeps a tmux buffer too; outside tmux
-# straight to the controlling terminal.
+# pbcopy — the one clipboard sink every caller names. Off macOS the text travels
+# as OSC 52 to the terminal you sit at; in tmux that is `load-buffer -w`.
 [ -x /usr/bin/pbcopy ] && exec /usr/bin/pbcopy "$@"
 if [ -n "${TMUX-}" ]; then
     exec tmux load-buffer -w -

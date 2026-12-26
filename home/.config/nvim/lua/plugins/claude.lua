@@ -1,6 +1,4 @@
--- lua/plugins/claude.lua
--- Why this file is shaped the way it is:
---   manual → internals/neovim
+-- manual → internals/neovim
 
 return {
   {
@@ -12,8 +10,6 @@ return {
       "ClaudeCodeDiffDeny", "ClaudeCodeCloseAllDiffs",
     },
     keys = {
-      -- <leader>x is the Claude group, deliberately not <leader>a: `a` sat on the
-      -- generic leader namespace, and Claude gets a solo whichkey prefix instead.
       { "<leader>x", nil, desc = "Claude" },
       { "<leader>xc", "<cmd>ClaudeCode<cr>", desc = "Toggle Claude" },
       { "<leader>xf", "<cmd>ClaudeCodeFocus<cr>", desc = "Focus Claude" },
@@ -36,30 +32,14 @@ return {
       local ok_provider, claude_tmux = pcall(require, "claude-tmux")
       if ok_provider and claude_tmux.is_available() then
         opts.terminal = opts.terminal or {}
-        -- No split_side here, deliberately: the pane opens on the RIGHT and
-        -- that is not a choice this file gets to make. claudecode's
-        -- terminal.setup() ends by calling the provider's own
-        -- `provider.setup(defaults)`, which force-merges claudecode's
-        -- defaults table into claude-tmux's state.config — and that table
-        -- carries `split_side = "right"`. Whatever this call passed would be
-        -- overwritten before the first split runs, so a `split_side` key here
-        -- would claim a choice that does not exist. Measured twice with
-        -- different inputs (2026-09-02, real tmux, `:ClaudeCode` fired
-        -- headless): `split_side = "bottom"` and no key at all both end at
-        -- `right`, pane h=49 w=60 of a 200x50 client. `toggle_key` and
-        -- `split_size` DO survive the same merge — claudecode's defaults hold
-        -- neither key, so nothing overwrites them; the counterfactual run
-        -- with `<C-y>`/`55` read back `<C-y>`/`55` and a 110-wide pane. That
-        -- is the whole difference: only keys claudecode also defines are lost.
+        -- No split_side: claudecode merges its own defaults over this table, so it always
+        -- ends at `right` (measured). Keys it does not define survive.
         opts.terminal.provider = claude_tmux.setup({
           toggle_key = "<C-j>", -- nvim's window-down is untouched: lands in tmux, pane-local
           split_size = 30,
         })
       end
 
-      -- Login profile is the router's job (`llm claude` resolves
-      -- CLAUDE_CONFIG_DIR per agents.json) — terminal_cmd already spawns
-      -- through it, so nothing here needs to duplicate it.
       require("claudecode").setup(opts)
     end,
   },

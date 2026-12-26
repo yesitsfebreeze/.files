@@ -1,50 +1,27 @@
 #!/bin/bash
-# modal — a picker as a centred popup that opens already drawn: F5 s q, F5 s t, F5 s c,
-# F5 t s and the cockpit's search, git and theme rows.
+# modal — a picker as a centred popup that opens already drawn.
 #
-#   modal CLIENT ORIGIN_PANE DIR 'SHELL COMMAND' [h=N]
+#   modal CLIENT ORIGIN_PANE DIR 'SHELL COMMAND' [h=N]     h: height in %, 85
 #
-# Pickers draw their own box. Every overlay keeps a blank margin between its
-# box and the panes behind: one row above and below, two columns left and
-# right (a cell is about twice as tall as wide, so the gap looks even).
-#
-# tmux paints a popup's box empty the moment it opens and the program's first
-# frame arrives later (~40 ms for tv-go on F5 s c), and nothing holds a popup
-# back. So the command starts first, in a hidden session exactly the popup's
-# size; this waits until it holds a whole frame (non-blank, unchanged across
-# two polls), and only then opens the popup, which runs a nested `tmux attach`
-# to it: a client redraws a finished screen at once. When the command exits
-# the session ends, the nested client exits and the popup closes (-E).
-# A picker that opened a pane leaves its id in @modal-select: the focus
-# handoff below selects it after the popup died, because this build's popup
-# close restores the pane focused when it opened — selected from inside the
-# popup, a new pane would never keep the focus.
-# The session has an empty key table and no prefix, so every key reaches the
-# picker. manual → internals/tmux.
+# tmux paints a popup empty and the first frame comes ~40 ms later. So the command
+# starts in a hidden session of the popup's size; once that holds a whole frame
+# the popup opens on a nested `attach`. The session has no keys of its own, so
+# every key reaches the picker. manual → internals/tmux.
 set -u
 client=$1 origin=$2 dir=$3 cmd=$4 hp=85
-# Flag after CMD: `h=N` makes it N% tall (default 85).
 for f in "${@:5}"; do case $f in h=*) hp=${f#h=} ;; esac; done
 # TRAP: not `display -p -c CLIENT`: that expands client_* for another client.
 read -r cw ch < <(tmux list-clients -f "#{==:#{client_name},$client}" -F '#{client_width} #{client_height}')
-# -y is the bottom line: the one an 85%-tall centred popup has, whatever hp,
-# so a short picker sits on the cockpit's bottom edge (same formula there).
+# -y is the bottom line, the same whatever the height.
 w=$((cw * 90 / 100)) h=$((ch * hp / 100)) y=$(((ch - 1) / 2 + ch * 85 / 100 / 2)) s="modal$$"
-# Its own server (-L modal, no config): a nested client of THIS server is
-# redrawn on every option change here (each header tick), clear first, and
-# the popup repaints mid-redraw: the top row blinked on every tick. tv-go
-# gets this server's $TMUX back, so it still acts on ORIGIN. Its client gets
-# no alternate screen and a `clear` that only homes the cursor: attach draws
-# its first frame over the snapshot below, which is that same frame, instead
-# of blanking the popup for one frame first.
+# Its own server: a nested client of THIS one is redrawn on every option change
+# and the popup blinks. tv-go gets this server's $TMUX back. Its client has no
+# alternate screen and a `clear` that only homes the cursor, so attach draws over
+# the snapshot below instead of blanking it.
 m="tmux -L modal -f /dev/null"
-# The margin is the nested window's own chrome, all blank: its pane-border
-# header row on top, its status line at the bottom, and a one-column spacer
-# pane (plus its one-column border) on each side. The window is h-1 tall, as
-# the status line takes the last row once the popup's client attaches.
-# TRAP: extended-keys on this server too (the set -s at the chain end) — it is
-# born from /dev/null, so without it the picker pane is handed a bare dot for
-# ctrl-. (the source cycle tv-go enables) and the nested attach never asks for csi-u.
+# The blank margin is this window's own chrome: a header row, the status line and
+# a one-column spacer pane on each side.
+# TRAP: extended-keys here too, or the picker gets a bare dot for ctrl-.
 $m new-session -d -s "$s" -x "$w" -y $((h - 1)) -c "$dir" \
     "export TMUX='$TMUX' TV_ALL_ORIGIN='$origin' TV_ALL_CLIENT='$client'; $cmd" \; \
     set -t "$s" key-table none \; set -t "$s" prefix None \; \
@@ -59,24 +36,19 @@ $m new-session -d -s "$s" -x "$w" -y $((h - 1)) -c "$dir" \
     set -s extended-keys on \; \
     set -s extended-keys-format csi-u || exit 1
 last="" i=0
-# No sleep between polls: each capture is one round trip (~3 ms), which is
-# the interval. ponytail: ~2 s bound on the wait; a slower picker is shown as-is.
+# Each capture is a round trip (~3 ms), which is the interval. ponytail: waits ~2 s
+# at most; a slower picker is shown as it is.
 while [ $((i += 1)) -le 600 ]; do
     now=$($m capture-pane -p -t "$s" 2>/dev/null) || exit 0
     case $now in *[![:space:]]*) [ "$now" = "$last" ] && break ;; esac
     last=$now
 done
 snap=${TMPDIR:-/tmp}/modal$$.snap
-# The snapshot sits where the pane will: one row down, two columns in.
+# Where the pane will be: one row down, two columns in.
 now=$($m capture-pane -e -p -t "$s"); printf '\r\n  %s' "${now//$'\n'/$'\r\n  '}" > "$snap"
 tmux display-popup -c "$client" -E -B -w "$w" -h "$h" -x C -y "$y" \
     "cat '$snap'; rm -f '$snap'; TMUX= exec $m attach -t '$s'"
-# The focus handoff: a picker that opened a pane (tv-go's `edit`, `prefill`
-# and `git show`) leaves its id in @modal-select, and modal — the only thing
-# that runs AFTER the popup died — selects it. The popup is a floating pane
-# of the client's window: while it is open the active pane is the popup
-# itself, so the split's own selection never lands, and its close
-# re-activates the pane focused when it opened. A picker that opens nothing
-# leaves the option unset and this is a no-op.
+# A pane opened from inside the popup cannot keep the focus: closing the popup
+# re-activates the one before. The picker leaves its id here instead.
 sel=$(tmux show -gqv @modal-select)
 [ -z "$sel" ] || tmux set -gu @modal-select \; select-window -t "$sel" \; select-pane -t "$sel"

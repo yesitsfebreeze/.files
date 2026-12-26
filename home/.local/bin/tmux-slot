@@ -1,6 +1,5 @@
 #!/bin/sh
-# tmux-slot — a pane slot's history, like a buffer jumplist: every process
-# swapped into a slot is recorded, so F5 w b / F5 w f step back and forward.
+# tmux-slot — a pane slot's history, like a buffer jumplist.
 #
 #   tmux-slot swap SLOT PANE    PANE takes SLOT's place       (F5 s s Enter)
 #   tmux-slot new SLOT DIR      a fresh shell takes it, the old one goes to
@@ -10,11 +9,9 @@
 #   tmux-slot hide SLOT CLIENT  the pane leaves the layout for _park, named
 #                               first in a popup if unnamed   (F5 w h)
 #
-# SLOT is the pane now in the slot. The history belongs to the place, not the
-# process, so it is a window option per pane position, `@slot<index>` =
-# "POS ID ID …" (oldest first, POS 1-based): swap-pane keeps positions. A
-# process that no longer exists is stepped over. manual → internals/tmux,
-# "Slot history".
+# SLOT is the pane now in the slot. The history is a window option per position,
+# `@slot<index>` = "POS ID ID …" (oldest first, POS 1-based).
+# manual → internals/tmux, "Slot history".
 set -u
 cmd=$1 slot=$2 arg=${3:-}
 # shellcheck disable=SC2046  # two words by construction
@@ -53,14 +50,14 @@ back | forward)
     done
     tmux display "slot: nothing $cmd" ;;
 hide)
-    # The name is `@name`, not the title: every program may rewrite a title.
+    # `@name`, not the title: every program may rewrite a title.
     if [ -z "$(tmux display -p -t "$slot" '#{@name}')" ]; then
-        # Argv form, so sh runs it, not default-shell. Escape is intr: it cancels.
+        # Argv form, so sh runs it. Escape is intr: it cancels.
         exec tmux display-popup -c "$arg" -E -w 44 -h 3 -T ' Name it before hiding ' \
             sh -c 'stty intr "^["; printf "› "; read -r n && [ -n "$n" ] &&
                 tmux set -p -t "$1" @name "$n" && exec "$2" hide "$1"' sh "$slot" "$0"
     fi
-    # The session's only pane: a fresh shell stays behind, as F5 w w.
+    # The session's only pane: leave a fresh shell behind.
     [ "$(tmux display -p -t "$slot" '#{session_windows} #{window_panes}')" = "1 1" ] &&
         exec "$0" new "$slot" "$(tmux display -p -t "$slot" '#{E:@cwd}')"
     spare=$(tmux has -t =_park 2>/dev/null || tmux new-session -d -P -F '#{window_id}' -s _park)

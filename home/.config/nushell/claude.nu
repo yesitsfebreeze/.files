@@ -1,6 +1,4 @@
-# claude.nu
-# Why this file is shaped the way it is:
-#   manual → internals/nushell-modules
+# manual → internals/nushell-modules
 
 def _claude_share [root: path, name: string] {
     let profile = ($root | path join $name)

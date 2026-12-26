@@ -1,6 +1,4 @@
--- lua/config/autocmds.lua
--- Why this file is shaped the way it is:
---   manual → internals/neovim
+-- manual → internals/neovim
 
 local augroup = vim.api.nvim_create_augroup
 local autocmd = vim.api.nvim_create_autocmd
@@ -31,14 +29,9 @@ autocmd("BufReadPost", {
   end,
 })
 
--- 'scrolloff' cannot scroll above line 1 or below the last line, so the first
--- and last half screen are never centred. Pad both ends of the buffer with
--- empty virtual lines and, while the cursor is in either half, hold the view
--- by hand (scrolloff off, topline and topfill set). In between, scrolloff=999
--- does the centring and keeps the cursor centred under wheel scrolling too.
--- Ceiling: counts buffer lines, so wrapped or folded lines near either end
--- shift the cursor off centre by their extra rows; at the ends a wheel scroll
--- moves the view without the cursor until the next cursor move.
+-- 'scrolloff' cannot centre the first and last half screen: pad both ends with
+-- virtual lines and hold the view by hand there. It counts buffer lines, so
+-- wrapped or folded lines near an end shift the cursor off centre.
 local center_ns = vim.api.nvim_create_namespace("center_pad")
 local center_group = augroup("center_pad", { clear = true })
 
@@ -94,12 +87,8 @@ autocmd("BufWritePre", {
   end,
 })
 
--- Start files in Insert. Vim's easy mode ('insertmode') was removed from
--- Neovim, so this is the whole of it: no mode juggling, Esc still reaches
--- Normal, and every buffer that is not a plain editable file stays in Normal
--- (terminal, help, pickers, plugin floats, oil, fugitive, diffview).
--- The check waits one tick: plugins such as oil set 'buftype' only after
--- BufWinEnter, so checking right away sees "" and wrongly enters Insert.
+-- Start plain files in Insert. One tick later: oil and others set 'buftype' only
+-- after BufWinEnter.
 autocmd("BufWinEnter", {
   group = augroup("start_insert", { clear = true }),
   callback = function(event)
@@ -110,8 +99,7 @@ autocmd("BufWinEnter", {
       if require("config.insert").editable(event.buf) then
         vim.cmd("startinsert")
       elseif vim.api.nvim_get_mode().mode == "i" and vim.bo[event.buf].buftype ~= "prompt" then
-        -- A screen opened from Insert (help, :Lazy) would inherit it.
-        -- Prompt buffers (telescope) want Insert and set it themselves.
+        -- Opened from Insert (help, :Lazy); prompt buffers set it themselves.
         vim.cmd("stopinsert")
       end
     end)

@@ -8,9 +8,8 @@ This channel uses `fd` to find directories that contain a `.git` subdirectory, a
 """
 
 [source]
-# Visible top-level dirs of ~ only: the hidden ones are tool caches, not
-# repos you jump to, and walking them took 2 s. --no-global-ignore-file
-# because ~/.config/fd/ignore lists `.git/`, which found zero repos.
+# Visible dirs of ~ only: the hidden ones are tool caches and took 2 s.
+# --no-global-ignore-file, as ~/.config/fd/ignore lists `.git/`.
 command = """bash -c 'fd -g .git -H -t d -d 6 --prune --no-global-ignore-file -E node_modules --exec dirname {} \\; -- $(ls -d ~/*/ | grep -vE "/(Library|OrbStack|Applications|Movies|Music|Pictures)/$")'"""
 display = "{split:/:-1}"
 

@@ -1,23 +1,15 @@
 #!/usr/bin/env bash
-# deploy hook — wire Claude Code's state hooks into every profile's
-# settings.json, so a Claude pane tints its window digit. The script they call
-# is ~/.local/bin/tmux-claude-state. See internals/tmux for the colours.
+# Wire Claude Code's state hooks (~/.local/bin/tmux-claude-state) into every
+# profile's settings.json. See internals/tmux.
 #
-# TRAP: these files are NOT repo-managed and must not become so. They hold
-# the statusline, the theme, the enabled plugins and whatever the human changed
-# since — the same reason register-mcp shells out instead of writing
-# ~/.claude.json itself. So the block is MERGED in, and only entries naming
-# tmux-claude-state are ever replaced.
-#
-# TRAP: EVERY profile, not just the root. `cc` runs Claude under
-# CLAUDE_CONFIG_DIR=~/.claude/<profile>, and `_claude_share` COPIES settings.json
-# into a profile at creation rather than symlinking it — so a hooks block written
-# only to the root file reaches no session that `cc` ever starts. A profile is a
-# directory holding a settings.json, the same rule claude.nu enumerates by.
+# TRAP: those files are the user's: the block is MERGED in, and only entries naming
+# tmux-claude-state are replaced.
+# TRAP: EVERY profile: `cc` runs Claude under ~/.claude/<profile>, whose
+# settings.json is a copy, not a link.
 set -u
 
-log()  { printf '\033[1;34m::\033[0m claude-hooks: %s\n' "$*" >&2; }
-warn() { printf '\033[1;33m!!\033[0m claude-hooks: %s\n' "$*" >&2; }
+tag=claude-hooks
+. "$(dirname "$0")/lib.sh"
 
 cmd="$HOME/.local/bin/tmux-claude-state"
 
@@ -29,14 +21,10 @@ fi
 root="$HOME/.claude/settings.json"
 [ -f "$root" ] || { mkdir -p "$(dirname "$root")"; printf '{}\n' > "$root"; }
 
-# UserPromptSubmit and Stop bracket a turn. Notification is the only event that
-# fires while nothing is running: with --dangerously-skip-permissions there is no
-# permission prompt to raise it, so here it means the idle nudge — a finished
-# turn nobody has come back to. Both session events CLEAR, because a pane
-# outlives the Claude in it and a green digit over a bare shell is worse than no
-# colour at all.
+# Notification is the idle nudge: a finished turn nobody came back to. Both session
+# events CLEAR, as a pane outlives the Claude in it.
 wire() {
-    local f=$1 out tmp
+    local f=$1 out
     jq -e . "$f" > /dev/null 2>&1 || { warn "~${f#$HOME} is not valid JSON — left alone"; return; }
 
     out=$(jq --arg cmd "$cmd" '
@@ -55,14 +43,7 @@ wire() {
       | wire("SessionEnd";       "")
     ' "$f") || { warn "jq failed on ~${f#$HOME} — left alone"; return; }
 
-    [ "$out" = "$(cat "$f")" ] && return
-
-    # Through a temp file beside it: a settings.json truncated by a redirect that
-    # then fails takes a whole Claude profile's config with it.
-    tmp=$(mktemp "${f}.XXXXXX") || { warn "mktemp failed for ~${f#$HOME}"; return; }
-    printf '%s\n' "$out" > "$tmp" && mv "$tmp" "$f" \
-        && log "wired ~${f#$HOME}" \
-        || { warn "write failed for ~${f#$HOME}"; rm -f "$tmp"; }
+    put_settings "$f" "$out" wired
 }
 
 wire "$root"
@@ -70,5 +51,4 @@ for f in "$HOME"/.claude/*/settings.json; do
     [ -f "$f" ] && wire "$f"
 done
 
-# Explicit, and load-bearing: a non-zero run_after fails the whole apply.
 exit 0

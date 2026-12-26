@@ -1,6 +1,4 @@
--- lua/plugins/completion.lua
--- Why this file is shaped the way it is:
---   manual → internals/neovim
+-- manual → internals/neovim
 
 return {
   "saghen/blink.cmp",
@@ -8,8 +6,7 @@ return {
   version = "1.*", -- tagged release so the prebuilt rust fuzzy lib is fetched
   dependencies = { "rafamadriz/friendly-snippets" },
   opts = {
-    -- Esc is the editor's mode gesture in pickers and prompts, and
-    -- blink's buffer-local Esc would swallow it before the editor map.
+    -- In prompts blink's Esc would swallow the editor's.
     enabled = function()
       return vim.bo.buftype ~= "prompt" and vim.bo.buftype ~= "nofile"
     end,

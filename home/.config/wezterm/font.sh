@@ -1,15 +1,12 @@
 #!/bin/bash
-# The `font` channel of the F5 s c overlay. WezTerm owns the font; this tells it
-# which. manual → internals/wezterm, Font.
+# WezTerm's font. manual → internals/wezterm, Font.
 #
 #   font.sh --list       monospace families, the current one first (tv source)
 #   font.sh --preview F  show F in every attached window, unrecorded (tv preview)
 #   font.sh --apply F    record F (new windows read it) and show it in open ones
 #   font.sh              drop the preview: back to the recorded font (Esc)
 #
-# The preview is OSC 1337 SetUserVar sent as tmux passthrough via each
-# client's active pane (allow-passthrough in tmux.conf); wezterm.lua turns it into a
-# per-window override. An empty value clears the override.
+# Sent as a user var (OSC 1337); wezterm.lua makes it a window override.
 
 STATE="$HOME/.local/state/wezterm/font.txt"
 cur=""
@@ -25,11 +22,8 @@ uservar() {
     done < <(tmux "${sock[@]}" list-clients -F '#{pane_tty}' 2>/dev/null | sort -u)
 }
 
-# Monospace families WezTerm can load. Under WSL WezTerm is a Windows program,
-# so the list is Windows' own font dirs (system and per user), never the
-# distro's fontconfig — that offered DejaVu Sans Mono, which Windows lacks.
-# TRAP: fc-scan of those dirs over 9P takes ~25 s, so the result is cached
-# and rescanned only when a font dir's mtime changes (a font installed).
+# Under WSL these are Windows' own font dirs, never the distro's.
+# TRAP: fc-scan over 9P takes ~25 s: cached until a font dir's mtime changes.
 families() {
     if ! grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; then
         fc-list :spacing=mono family | while IFS=, read -r f _; do echo "$f"; done
@@ -68,9 +62,8 @@ case "${1:-}" in
 --apply)
     mkdir -p "${STATE%/*}"
     printf '%s\n' "$id" > "$STATE"
-    # The pick stays as the open windows' override too: their reload watch on
-    # font.txt does not fire across //wsl.localhost, so clearing it would
-    # snap them back to the old font until restart. New windows read font.txt.
+    # The override stays: the reload watch on font.txt does not fire across
+    # //wsl.localhost.
     uservar "$id" ;;
 *)
     uservar "$cur" ;;

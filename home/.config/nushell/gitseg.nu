@@ -1,26 +1,13 @@
-# gitseg.nu — the prompt's cached segments, stale-while-revalidate.
-# Why this file is shaped the way it is:
-#   manual → internals/nushell-modules
+# The prompt's cached segments. manual → internals/nushell-modules
 
-# `git status` in a working repo is the slowest thing the prompt can do
-# (measured: 479ms of starship in-process time in kern2, 2.9s raw under
-# load) and nushell evaluates PROMPT_COMMAND synchronously, so it blocks
-# every Enter. This module is the loader-then-replace pattern: the prompt
-# draws the cached segment instantly, a pre_prompt `job spawn` refreshes
-# the cache off the critical path, and the next render replaces the view.
-# `⋯` marks the one render between. The language-version blocks ride the
-# same shape with a ONE-HOUR cache — a toolchain's version does not change
-# between keystrokes, so the reader never probes, the job does.
-#
-# Both caches are written via a same-directory tmp + `mv` (atomic rename)
-# — a truncated read would paint a half-segment on the prompt. Segment
-# CONTENT is plain text: prompt.nu owns every SGR byte.
+# `git status` can take seconds and PROMPT_COMMAND blocks every Enter, so the
+# prompt draws the cached segment and a pre_prompt job refreshes it for the next
+# render (`⋯` marks the one between). Language versions: the same, for an hour.
+# Caches are written by rename. Segments are plain text; prompt.nu owns the SGR.
 
 def _seg_dir [name: string] { (_state_dir) | path join $name }
 
-# Walk up from PWD looking for `.git` — no spawn on the render path. `.git`
-# is a FILE in a worktree, so `path exists` is the test, not `path type`.
-# prompt.nu also walks this for the directory block.
+# No spawn: this is the render path. `path exists`, as `.git` is a FILE in a worktree.
 def _gitseg_root [] {
     mut p = $env.PWD
     loop {
@@ -35,14 +22,12 @@ def _gitseg_key [root: string] { $root | hash sha256 | str substring 0..15 }
 
 def _gitseg_file [root: string] { (_seg_dir "gitseg") | path join (_gitseg_key $root) }
 
-# One porcelain-v2 query, protected across every pane by an OS file lock.
-# The worker times out Git after 10s and preserves the last good cache on error.
+# One query for all panes (file lock), 10 s limit; an error keeps the last cache.
 def _gitseg_refresh [root: string] {
     let worker = ($nu.home-dir | path join ".local/bin/prompt-git")
     ^python3 $worker $root (_gitseg_file $root)
 }
 
-# The reader — the only thing on the render path, µs.
 def _gitseg [] {
     let root = (_gitseg_root)
     if ($root == null) { return "" }
@@ -51,8 +36,6 @@ def _gitseg [] {
     open --raw $f
 }
 
-# Cached reads stay synchronous; only stale entries start a refresh job.
-# The shared worker rechecks freshness after locking, so peers do no Git work.
 def --env _gitseg_revalidate [] {
     let root = (_gitseg_root)
     if ($root == null) { return }
@@ -69,11 +52,7 @@ def --env _gitseg_revalidate [] {
 }
 
 # ── language versions ────────────────────────────────────────────────────────
-# One marker table per language, checked in the current directory first and
-# then at the repo root (starship showed the root's toolchain from a
-# subdirectory — kern2/crates/api carries the rust block from its root).
-# The version files live under langseg/ keyed by language name, written by
-# the probe job, refreshed at most hourly — the reader never spawns.
+# Markers are looked up in the current directory, then at the repo root.
 
 const LANGSEG_MARKERS = [
     [lang marker];
@@ -91,7 +70,6 @@ const LANGSEG_MARKERS = [
     [python "setup.py"]
     [python "setup.cfg"]
 ]
-# starship's block order, which is the display order.
 const LANGSEG_ORDER = [nodejs rust golang python]
 
 def _langseg_present [] {
@@ -106,8 +84,6 @@ def _langseg_present [] {
 
 def _langseg_file [lang: string] { (_seg_dir "langseg") | path join $"($lang).ver" }
 
-# The probe job — versions spelled the way starship spelled them: node and
-# rust keep their leading v, go keeps its go, python is bare.
 def _langseg_refresh [langs: list<string>] {
     for lang in $langs {
         let v = (try {
@@ -127,8 +103,6 @@ def _langseg_refresh [langs: list<string>] {
     }
 }
 
-# The reader: blocks in starship's format — two spaces, the version, one
-# space — for every present language whose version file has landed.
 def _langseg [] {
     let present = (_langseg_present)
     $LANGSEG_ORDER
@@ -142,10 +116,7 @@ def _langseg [] {
     | str join ""
 }
 
-# The revalidate: probe a language when its file is missing or an hour old.
-# After the first probe the file exists (empty counts — an absent tool is an
-# answer, not a retry), so a prompt pays at most four `path exists` checks
-# and a mtime look.
+# An empty file counts as an answer: that tool is absent.
 def --env _langseg_revalidate [] {
     let present = (_langseg_present)
     if ($present | is-empty) { return }

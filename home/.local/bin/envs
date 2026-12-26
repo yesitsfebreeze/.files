@@ -6,26 +6,19 @@
 #   envs edit     (F5 e e) every variable; enter edits the value in $EDITOR,
 #                 ctrl-n adds one, ctrl-d drops the kept value, esc leaves
 #
-# Kept variables live in STORE as KEY=VALUE lines, outside this repo, since
-# they may hold secrets. env.nu loads STORE into every new nu shell, so an
-# edit reaches new panes, not shells already running.
-# The pickers list this process's environment (the tmux server's, as modal
-# runs here) plus STORE, which wins; a pane's own `$env` changes are not seen.
-# The pane is TV_ALL_ORIGIN, named by `modal`.
+# STORE holds the kept ones as KEY=VALUE, outside the repo: they may be secrets.
+# env.nu loads it into new shells only. The pickers show the tmux server's
+# environment plus STORE, which wins.
 set -u
 STORE=${XDG_STATE_HOME:-$HOME/.local/state}/env/vars
 mkdir -p "${STORE%/*}" && touch "$STORE"
 ORIGIN=${TV_ALL_ORIGIN:-}
-export FZF_DEFAULT_OPTS="--reverse --border rounded --info inline-right \
- --color 16,fg:7,bg:-1,hl:4,fg+:15,bg+:8,hl+:4,border:8,label:7 \
- --color prompt:5,pointer:1,marker:2,info:8,header:8,spinner:6,preview-border:8"
+. "$HOME/.config/shell/fzf.sh"
 NAME='^[A-Za-z_][A-Za-z0-9_]*='
 
-# STORE first, then the environment; the first line per key wins.
 merged() { { grep -E "$NAME" "$STORE"; env | grep -E "$NAME"; } | awk -F= '!seen[$1]++' | sort; }
 pick() { fzf --delimiter = --with-nth 1 --preview 'printf "%s\n" {2..}' --preview-window right,65%,wrap "$@"; }
 note() { tmux display-message -d 1500 "$1" 2>/dev/null || :; }
-# drop KEY: STORE without KEY's line.
 drop() { grep -v "^$1=" "$STORE" > "$STORE.tmp"; mv "$STORE.tmp" "$STORE"; }
 
 case ${1:-} in
@@ -55,7 +48,7 @@ edit)
         ctrl-d) [ -n "$row" ] && drop "$key" ;;
         *)
             [ -n "$row" ] || continue
-            # The value opens in $EDITOR: macOS bash 3.2 has no `read -i`.
+            # macOS bash 3.2 has no `read -i`.
             t=$(mktemp); printf '%s\n' "${row#*=}" > "$t"
             "${EDITOR:-nvim}" "$t"; val=$(head -1 "$t"); rm -f "$t"
             drop "$key"; printf '%s=%s\n' "$key" "$val" >> "$STORE" ;;

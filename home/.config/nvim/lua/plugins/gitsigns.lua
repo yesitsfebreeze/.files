@@ -1,6 +1,4 @@
--- lua/plugins/gitsigns.lua
--- Why this file is shaped the way it is:
---   manual → internals/neovim
+-- manual → internals/neovim
 
 return {
   "lewis6991/gitsigns.nvim",

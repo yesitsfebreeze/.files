@@ -1,6 +1,4 @@
-# recents.nu
-# Why this file is shaped the way it is:
-#   manual → internals/nushell-modules
+# manual → internals/nushell-modules
 
 const RECENTS_CAP = 200
 

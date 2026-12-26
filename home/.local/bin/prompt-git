@@ -31,8 +31,7 @@ def segment(status: bytes) -> str:
 
 def refresh(root: str, cache: Path) -> bool:
     cache.parent.mkdir(parents=True, exist_ok=True)
-    # Keep this inode: unlinking a lock file can admit two owners. The OS
-    # releases flock on process exit, including a killed refresh worker.
+    # Never unlink a lock file: two owners could get in. The OS releases flock.
     with open(str(cache) + ".lock", "a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -65,5 +64,5 @@ if __name__ == "__main__":
     try:
         refresh(sys.argv[1], Path(sys.argv[2]))
     except (OSError, subprocess.SubprocessError):
-        # A failed probe must not overwrite the last known status as clean.
+        # Not "clean": the last known status stays.
         sys.exit(1)

@@ -1,27 +1,13 @@
 #!/bin/sh
 # tmux-claude-state <state> — a Claude Code hook records its pane's state as
-# @claude. No argument clears. Wired into ~/.claude/settings.json by
-# run_after_install-claude-hooks.sh. Nothing draws it since the status bar
-# lost its window digits.
+# @claude; no argument clears. Wired by hooks/install-claude-hooks.sh. A pane
+# option, so it dies with its pane.
 #
-# WHY A PANE OPTION AND NOT A WINDOW ONE. The tab is per window but the report
-# is per pane, and one window holds a Claude beside a shell often enough. A pane
-# option dies with its pane, so a Claude that is killed rather than exited
-# leaves nothing behind; a window option would outlive it and strand the digit
-# in a colour with no process left to clear it.
-#
-# TRAP: every path exits 0 and every tmux call is quiet. Claude Code shows a
-# hook's stderr and non-zero exit to the human, so a pane outside tmux — or a
-# server that went away mid-session — has to fail silently rather than print a
-# red line on every single turn.
+# TRAP: always quiet and exit 0: Claude Code shows a hook's errors on every turn.
 [ -n "${TMUX_PANE:-}" ] || exit 0
 
-# Only a CHANGE redraws: setting a pane option repaints every pane header and
-# the bar on every client, and a repeat report changes nothing on screen.
-# One tmux call; the state words and the pane id need no quoting.
+# Only a CHANGE redraws. One tmux call.
 if [ -n "${1:-}" ]; then set="set -p -t $TMUX_PANE @claude $1"; else set="set -pu -t $TMUX_PANE @claude"; fi
-# TRAP: without the refresh the bar waits for `status-interval`, so a turn that
-# ends in under five seconds goes green after it has already finished — which
-# reads as a broken hook rather than a slow one.
+# TRAP: without the refresh the bar waits for `status-interval`.
 tmux if -F -t "$TMUX_PANE" "#{==:#{@claude},${1:-}}" '' "$set ; refresh-client -S" 2> /dev/null
 exit 0

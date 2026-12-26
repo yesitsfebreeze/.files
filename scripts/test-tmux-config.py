@@ -69,6 +69,7 @@ class Config(unittest.TestCase):
             shutil.copy2(SOURCE / '.local/bin' / name, self.bin / name)
         self.conf = self.home / '.config/tmux'
         shutil.copytree(SOURCE / '.config/tmux', self.conf)
+        shutil.copytree(SOURCE / '.config/shell', self.conf.parent / 'shell')
         theme = self.home / '.config/tinted-theming/tinty/theme.sh'
         theme.parent.mkdir(parents=True)
         theme.write_text('#!/bin/sh\nexit 0\n')

@@ -1,6 +1,4 @@
--- lua/config/shift-select.lua
--- Why this file is shaped the way it is:
---   manual → internals/neovim
+-- manual → internals/neovim
 
 vim.o.keymodel = "startsel,stopsel"
 

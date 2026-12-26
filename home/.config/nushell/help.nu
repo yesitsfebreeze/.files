@@ -1,13 +1,7 @@
-# help.nu
-# Why this file is shaped the way it is:
-#   manual → internals/help
+# manual → internals/help
 
 # ── the corpus ──────────────────────────────────────────────────────────────
 
-# ONE message for a missing corpus. The five near-identical variants this
-# replaced each named a different file and all ended in the same instruction:
-# the file that is missing is data a reader cannot act on, and `rr`
-# (pull + dotfiles.sh) is the whole of the action.
 def _help_missing [what: string] {
     error make {msg: $"help: the manual's ($what) is missing or empty — run `rr`"}
 }
@@ -59,9 +53,7 @@ def _help_overview [] {
             $"  ($t.id) — ($t.summary) \(($n) entries\)"
         } | str join "\n"
     )
-    # The four keys a new reader wants, addressed by id. Nothing checks these
-    # still exist, so a rename in a surface file silently drops one from the
-    # list rather than erroring — the `where` below is what keeps it silent.
+    # Nothing checks that these ids exist: a renamed one drops off the list.
     let first = (
         ["F5 s q" "F5 <letter>" "Ctrl-R" "<leader>ff and <leader><space>"]
         | each {|id| $corpus | where id == $id | each {|h| $"  ($id) — ($h.title)" } }
@@ -95,9 +87,7 @@ def _help_search_table [q: string] {
     | each {|e| {topic: $e.topic, key: $e.id, title: $e.title, mode: $e.mode} }
 }
 
-# Spine order, not file order: the reader gets topics.nuon's reading order.
-# The field names are an interface — renaming one breaks every agent parsing
-# this, so the record is written out rather than passed through.
+# The field names are an interface: agents parse them.
 def _help_json [] {
     let corpus = (_help_corpus)
     {
@@ -140,12 +130,7 @@ def _help_entry_detail [id: string] {
 
 # ── the manual's prose, greppable (the `docs` channel) ──────────────────────
 
-# `help` addresses the manual's ENTRIES — one key, one command, by name.
-# `docs` addresses its PROSE — every line of manual/guide, manual/reference
-# and manual/internals — and opens the hit in $EDITOR at that line. The two
-# are deliberately separate searches; cable/docs.toml says why.
-#
-# `?` is the alias, because this is the thing you want with one keystroke.
+# `help` finds an entry by name; `docs` greps the manual's prose and opens the hit.
 def --env docs [] {
     if (which tv | is-empty) {
         error make {msg: "docs: `tv` (television) is not installed — required dependency"}
@@ -161,10 +146,8 @@ def --env docs [] {
 alias "?" = docs
 
 # ── the command ─────────────────────────────────────────────────────────────
-#
-# Four shapes and no flag ladder: `help` (the topics), `help <topic>`,
-# `help <thing>` (an entry, then nushell's own help, then a search), and
-# `help --json` (the whole manual, for an agent). `?` is the prose search.
+# `help` (topics), `help <topic>`, `help <thing>` (an entry, nushell's own help,
+# then a search), `help --json` (the whole manual, for an agent).
 def help [
     ...query: string       # a topic, an entry, or a query across the manual
     --json                 # the whole manual as one JSON document
