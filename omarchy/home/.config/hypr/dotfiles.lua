@@ -7,8 +7,8 @@ o.window("org\\.wezfurlong\\.wezterm", { tag = "+terminal" })
 
 -- The cockpit is a screen of its own, apart from the desktop: a special
 -- workspace that holds WezTerm, fullscreen, and nothing else. Swipe up with
--- three fingers, Super+F5 or the tmux key goes there, and the same goes back.
--- Swipe up was Omarchy's agent console, which stays on Super+` .
+-- three fingers, Super+F5 or the tmux key goes there; swipe down, or the same
+-- key, goes back. Swipe up was Omarchy's agent console, which stays on Super+` .
 local COCKPIT = "special:cockpit"
 local WEZTERM = "org.wezfurlong.wezterm"
 local TOGGLE = hl.dsp.workspace.toggle_special("cockpit")
@@ -17,8 +17,43 @@ hl.workspace_rule({ workspace = COCKPIT, gaps_in = 0, gaps_out = 0, no_border = 
 o.window("org\\.wezfurlong\\.wezterm", { workspace = COCKPIT .. " silent", fullscreen = true })
 o.bind("SUPER + F5", "Cockpit", TOGGLE)
 o.rebind("SUPER + ALT + RETURN", "Cockpit", TOGGLE)
-hl.gesture({ fingers = 3, direction = "up", action = "unset" })
-hl.gesture({ fingers = 3, direction = "up", action = "special", workspace_name = "cockpit" })
+
+-- The machine overview is the cockpit's mirror image: btop, heaviest programs
+-- first, on a screen of its own. Swipe down goes there, swipe up goes back.
+-- Swipe down was the Omarchy menu, which stays on Super+Space.
+local MACHINE = "special:machine"
+hl.workspace_rule({ workspace = MACHINE, gaps_in = 0, gaps_out = 0, no_border = true, no_rounding = true })
+o.window("org\\.omarchy\\.machine", { workspace = MACHINE .. " silent", fullscreen = true })
+
+-- A swipe closes the screen the opposite swipe opened, and otherwise opens its
+-- own; repeating a swipe does nothing. Hyprland's "special" action would follow
+-- the fingers, but it toggles, so the same direction would close again.
+--
+-- The cockpit lies above the desktop and the overview below it. Omarchy slides
+-- every special workspace in from the top and out again there, one style for
+-- all, so the overview borrows the other edge for its own slide only.
+local function slide(leaf, speed, edge)
+  hl.animation({ leaf = leaf, enabled = true, speed = speed, bezier = "easeOutQuint", style = "slide " .. edge })
+end
+local function toggle(name, opening)
+  local leaf, speed, usual, flipped = "specialWorkspaceOut", 2, "bottom", "top"
+  if opening then leaf, speed, usual, flipped = "specialWorkspaceIn", 3, "top", "bottom" end
+  if name == MACHINE then slide(leaf, speed, flipped) end
+  hl.dispatch(hl.dsp.workspace.toggle_special((name:gsub("^special:", ""))))
+  if name == MACHINE then slide(leaf, speed, usual) end
+end
+local function swipe(direction, own, opposite)
+  hl.gesture({ fingers = 3, direction = direction, action = "unset" })
+  hl.gesture({ fingers = 3, direction = direction, action = function()
+    local open = hl.get_active_special_workspace()
+    local name = open and open.name
+    if name == own then return end
+    local closing = name == opposite
+    toggle(closing and opposite or own, not closing)
+  end })
+end
+swipe("up", COCKPIT, MACHINE)
+swipe("down", MACHINE, COCKPIT)
 
 -- Hyprland draws fullscreen windows solid, and Omarchy's transparency setting
 -- (Appearance > Windows) leaves them so. The cockpit follows that setting too;
@@ -45,6 +80,11 @@ hl.on("workspace.special_active", function(ws)
   local here = ws and ws.name == COCKPIT
   undim(here)
   if here then hl.exec_cmd("pgrep -x wezterm-gui || " .. o.launch("wezterm")) end
+  -- btop starts on the first visit and then stays, so its graphs have a past.
+  -- (The ^ keeps pgrep from finding the shell and terminal that run it.)
+  if ws and ws.name == MACHINE then
+    hl.exec_cmd("pgrep -f '^btop --config .*machine' || omarchy-launch-tui --app-id=org.omarchy.machine --title=Machine btop --config ~/.config/btop/machine.conf")
+  end
 end)
 
 -- Whatever else opens there, such as a link's browser, belongs to the desktop:
@@ -56,6 +96,10 @@ hl.on("window.open", function(window)
   local below = ws.monitor and ws.monitor.active_workspace
   if below then hl.dispatch(hl.dsp.window.move({ window = "address:" .. window.address, workspace = tostring(below.id), follow = true })) end
 end)
+
+-- A click is a physical press of the touchpad (two fingers: right, three:
+-- middle); a touch alone does nothing.
+hl.config({ input = { touchpad = { tap_to_click = false } } })
 
 -- The Shard menu: agents on a chosen machine, status, start and stop.
 o.bind("SUPER + H", "Shard", "omarchy-menu toggle shard")

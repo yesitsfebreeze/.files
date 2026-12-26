@@ -22,6 +22,8 @@ arch_packages() {
     printf '%s\n' autoconf automake bison gcc make pkgconf libevent ncurses nodejs
     # what Mai builds and links with (it supports LLVM 17-22), and the way to the hub
     is_omarchy && printf '%s\n' llvm22 clang22 lld22 python tailscale
+    # music, and the media keys of omarchy/desktop
+    is_omarchy && printf '%s\n' spotify playerctl
 }
 
 # `pacman -T` prints only what is missing, so a second run asks for nothing.

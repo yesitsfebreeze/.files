@@ -15,6 +15,8 @@ the cockpit and **F5** inside it for the menu. `rr` pulls and deploys later.
 | `setup.sh` | Packages, font and backup. Sourced by `dotfiles.sh`. |
 | `home/` | Files deployed on top of the shared `home/`, on Omarchy only. |
 | `home/.config/hypr/dotfiles.lua` | The terminal screen, Super+F5 and Super+H, WezTerm's terminal tag and glass, borderless windows with 5px corners, and gaps that fit whole terminal cells. |
+| `home/.config/spotify-flags.conf` | Spotify at 1x; Omarchy tells X11 apps to draw at 2x. |
+| `home/.config/btop/machine.conf` | btop's settings for the machine overview. |
 | `home/.config/omarchy/hooks/` | `theme-set` and `font-set`: the terminal follows the OS. |
 | `home/.local/bin/theme-desktop` | The OS follows the terminal's scheme picker, live. |
 
@@ -36,10 +38,25 @@ foot's default 14px padding and gives it WezTerm's font size.
 ## The terminal screen
 
 WezTerm lives on a screen of its own, fullscreen and apart from the desktop.
-**Swipe up with three fingers** or **Super+F5** goes there, and the same goes
-back. It starts at login, and again if you closed it. An app opened from there,
+**Swipe up with three fingers** or **Super+F5** goes there; swipe down, or
+Super+F5 again, goes back. It starts at login, and again if you closed it. An app opened from there,
 such as a link's browser, lands on the desktop. Omarchy's agent console had the
 swipe before and stays on Super+` .
+
+## The machine overview
+
+**Swipe down with three fingers** brings up btop from below, fullscreen: processor, memory,
+network, and the running programs with the heaviest on processor time first.
+Swipe up goes back. It has its own settings in `~/.config/btop/machine.conf`.
+The Omarchy menu had the swipe before and stays on Super+Space.
+
+## Touchpad and Spotify
+
+The touchpad clicks only when pressed: two fingers for right, three for middle.
+
+The installer adds Spotify; you log in yourself. Closing its window leaves the
+music playing, and the tray icon brings it back. That setting needs an account,
+so it is made by the first deploy after you log in, while Spotify is closed.
 
 ## Shard on this laptop
 

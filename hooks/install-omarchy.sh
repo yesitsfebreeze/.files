@@ -26,6 +26,15 @@ new=$(sed '/>>> \.files/,/<<< \.files/d' "$menu" | awk -v f="$ours" '
 foot="$HOME/.config/foot/foot.ini"
 [ ! -f "$foot" ] || ! grep -qx 'pad=14x14' "$foot" || sed -i 's/^pad=14x14$/pad=0x0/; s/^\(font=[^,]*:size=\)9$/\110.5/' "$foot"
 
+# Closing Spotify's window keeps the music playing. The setting lives in a file
+# Spotify writes per account, so it exists after the first login, and a running
+# Spotify would write its own copy back.
+if ! pgrep -x spotify > /dev/null; then
+    for prefs in "$HOME"/.config/spotify/Users/*/prefs; do
+        [ ! -f "$prefs" ] || grep -q '^ui\.minimize_to_tray=' "$prefs" || echo 'ui.minimize_to_tray=true' >> "$prefs"
+    done
+fi
+
 # First deploy only: later the theme-set hook keeps the palette in step, and
 # running it here would undo an F5 t s pick on every deploy.
 data="${XDG_DATA_HOME:-$HOME/.local/share}/tinted-theming/tinty"
