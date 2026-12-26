@@ -174,7 +174,7 @@ hub_projects() {
         | .projects.dotfiles = {
             root: $repo,
             servers: {sessions: {command: [$lib + "/sessions", "--config", $cfg], timeout_ms: 30000}},
-            exclude: ["exec"]}' "$HOME/.shard/config.json")"
+            exclude: ["exec", "memory", "knowledge", "planning", "events"]}' "$HOME/.shard/config.json")"
 }
 
 # Writes only a real change, and notes that the hub has to read it.
