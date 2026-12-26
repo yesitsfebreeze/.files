@@ -21,6 +21,3 @@ __pycache__/
 
 # Mai compiler cache
 .mai/
-
-# Shard state of this checkout
-.shard/

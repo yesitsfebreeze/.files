@@ -138,15 +138,10 @@ mai_and_shard() {
     fi
 }
 
-# This machine's own hub, linked to the main one. Its passkey is random and
-# local: nothing else needs it. The link needs a credential made once on the
-# main hub (README, "Joining the hub"); it is a secret and never in this repo.
-SHARD_HUB=https://shard.taild2c9f4.ts.net/mcp
 # What this laptop offers on the hub, as two projects:
-#   desktop   omarchy/desktop, the typed desktop actions and nothing else: what
-#             Shard adds to a project by itself (files, exec, ...) is excluded
-#   dotfiles  this repository, with Shard's session manager, so an agent can be
-#             started or resumed here from any conversation on the hub
+#   desktop   the typed desktop actions (omarchy/desktop)
+#   dotfiles  agent sessions in this repository (Shard's session manager)
+# and nothing else: what Shard adds to a project by itself is excluded.
 hub_projects() {
     _lib=$HOME/.local/lib/omarchy-desktop; _st=$HOME/.local/state; _repo=${home_src%/home}
     mkdir -p "$_lib/root" "$_st/shard-sessions" && chmod 700 "$_st/shard-sessions"
@@ -167,14 +162,15 @@ hub_projects() {
         harnesses: ({claude: {command: [$claude], env: []}, codex: {command: [$codex], env: []}}
             | with_entries(select(.value.command[0] != "")))}')"
     put_json "$HOME/.shard/config.json" "$(jq --arg lib "$_lib" --arg repo "$_repo" --arg cfg "$HOME/.shard/sessions.json" '
-        .projects.desktop = {
+        ["fs", "memory", "planning", "search", "code", "events", "exec", "knowledge"] as $extras
+        | .projects.desktop = {
             root: ($lib + "/root"),
             servers: {desktop: {command: [$lib + "/desktop"], timeout_ms: 40000}},
-            exclude: ["fs", "memory", "planning", "search", "code", "events", "exec", "knowledge"]}
+            exclude: $extras}
         | .projects.dotfiles = {
             root: $repo,
             servers: {sessions: {command: [$lib + "/sessions", "--config", $cfg], timeout_ms: 30000}},
-            exclude: ["exec", "memory", "knowledge", "planning", "events"]}' "$HOME/.shard/config.json")"
+            exclude: $extras}' "$HOME/.shard/config.json")"
 }
 
 # Writes only a real change, and notes that the hub has to read it.
@@ -184,6 +180,10 @@ put_json() {
     (umask 077; printf '%s\n' "$2" > "$1.new") && mv "$1.new" "$1"; _restart=1
 }
 
+# This machine's own hub, linked to the main one. Its passkey is random and
+# local: nothing else needs it. The link needs a credential made once on the
+# main hub (README, "Joining the hub"); it is a secret and never in this repo.
+SHARD_HUB=https://shard.taild2c9f4.ts.net/mcp
 shard_hub() {
     [ -x "$HOME/.local/bin/shard" ] || return
     _sh=$HOME/.shard; _local=http://127.0.0.1:8766/mcp
@@ -223,5 +223,5 @@ shard_hub() {
         "$_a" mcp add $_s shard -- "$HOME/.local/bin/shard" mcp --hub-url "$SHARD_HUB" > /dev/null \
             && log "registered Shard in $_a" || warn "shard: not registered in $_a"
     done
-    [ -d "$_sh/remotes" ] && grep -rqs "$SHARD_HUB" "$_sh/remotes" || warn "shard: run \`shard login $SHARD_HUB\`"
+    _p=$("$HOME/.local/bin/shard-desk" check) || warn "shard: $_p"
 }

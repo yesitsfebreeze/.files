@@ -1,6 +1,6 @@
   // >>> .files: the Shard menu, rewritten by hooks/install-omarchy.sh
   "shard": {"icon":"󰒍","label":"Shard","aliases":["hub","agents"]},
-  "shard.agent-omarchy": {"icon":"󰌢","label":"Agent on this laptop","action":"xdg-terminal-exec --title='Shard: omarchy' -e bash -c 'shard-desk agent omarchy || read -rsn1'"},
+  "shard.agent-omarchy": {"icon":"󰌢","label":"Agent on laptop","action":"xdg-terminal-exec --title='Shard: omarchy' -e bash -c 'shard-desk agent omarchy || read -rsn1'"},
   "shard.agent-feb": {"icon":"󰒋","label":"Agent on FEB","action":"xdg-terminal-exec --title='Shard: feb' -e bash -c 'shard-desk agent feb || read -rsn1'"},
   "shard.status": {"icon":"󰋼","label":"Status","action":"omarchy-launch-floating-terminal-with-presentation 'shard-desk status'"},
   "shard.sign-in": {"icon":"󰍂","label":"Sign in","action":"omarchy-launch-floating-terminal-with-presentation 'shard-desk sign-in'"},

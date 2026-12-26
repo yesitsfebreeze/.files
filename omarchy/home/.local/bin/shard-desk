@@ -4,7 +4,6 @@
 #   shard-desk status          the service, the main hub and its machines
 #   shard-desk sign-in         let this laptop's agents use the main hub: opens
 #                              the approval page and waits for the code
-#   shard-desk start | stop | restart   this laptop's hub
 #   shard-desk agent MACHINE   Claude Code with Shard, working on MACHINE only
 #   shard-desk check           quiet; one line per problem, exit 1 if any
 set -u
@@ -15,10 +14,10 @@ machines() {
         | jq -er '.result.content[0].text | fromjson | .[] | [.id, .status] | @tsv' 2>/dev/null
 }
 problems() {
-    systemctl --user is-active --quiet shard.service || { echo "the Shard service is not running: shard-desk start"; return; }
+    systemctl --user is-active --quiet shard.service || { echo "the Shard service is not running: systemctl --user start shard"; return; }
     tailscale status > /dev/null 2>&1 || { echo "Tailscale is not connected: tailscale up"; return; }
     list=$(machines) || { echo "not signed in to the main hub: shard-desk sign-in"; return; }
-    grep -q "^omarchy	up" <<< "$list" || echo "the main hub does not see this laptop: shard-desk restart"
+    grep -q "^omarchy	up" <<< "$list" || echo "the main hub does not see this laptop: systemctl --user restart shard"
 }
 case ${1:-status} in
 status)
@@ -39,8 +38,6 @@ sign-in)
         fi
     done
     exit "${PIPESTATUS[0]}" ;;
-start|stop|restart)
-    systemctl --user "$1" shard.service && echo "Shard: $(systemctl --user is-active shard.service)" ;;
 agent)
     m=${2:?usage: shard-desk agent MACHINE}
     state=$(machines) || { echo "not signed in to the main hub: shard-desk sign-in"; exit 1; }

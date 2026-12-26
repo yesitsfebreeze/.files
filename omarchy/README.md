@@ -52,8 +52,8 @@ On the hub this laptop (`omarchy`) offers two projects:
 - `desktop`: open or focus an app, windows, workspaces, media, volume, brightness
   and themes (`omarchy/desktop`, in Mai). Fixed actions only, no commands or files;
   each one reads the new state back before it reports success.
-- `dotfiles`: this repository, with Shard's session manager, so Claude Code or
-  Codex can be started or resumed here from another machine.
+- `dotfiles`: agent sessions only, so Claude Code or Codex can be started or
+  resumed in this repository from another machine.
 
 Hooks: `post-boot` reports when Shard is not ready, `post-update` checks what
 .files relies on. Neither repairs or starts anything.

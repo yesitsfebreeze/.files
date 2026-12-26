@@ -59,7 +59,7 @@ restore)
     omarchy-theme-set-foot ;;
 apply)
     rm -f "$run/previewing"
-    slug=${id#base16-omarchy-}
+    slug=${id#base16-omarchy-} bg=""
     if [ "$slug" = "$id" ] || ! { [ -d "$OMARCHY_PATH/themes/$slug" ] || [ -d "$HOME/.config/omarchy/themes/$slug" ]; }; then
         slug=tinty
         dir="$HOME/.config/omarchy/themes/tinty"
@@ -77,7 +77,7 @@ apply)
     fi
     omarchy-theme-set "$slug" < /dev/null 9>&-
     # Omarchy moves on to the next wallpaper when a theme is set again.
-    if [ "$slug" = tinty ] && [ -f "$bg" ] && [ "$(readlink -f "$real/background")" != "$(readlink -f "$bg")" ]; then
+    if [ -f "$bg" ] && [ "$(readlink -f "$real/background")" != "$(readlink -f "$bg")" ]; then
         omarchy-theme-bg-set "$bg" 9>&-
     fi ;;
 esac

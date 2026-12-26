@@ -2,10 +2,8 @@
 -- adds to bindings.lua; that file stays yours.
 
 -- WezTerm is a terminal like Omarchy's own, whose rules only know "wezterm":
--- the tag is what Super+C/V look for, and the transparency is the one every
--- terminal gets, so `omarchy hyprland window transparency` covers it too.
+-- the tag is what Super+C/V look for.
 o.window("org\\.wezfurlong\\.wezterm", { tag = "+terminal" })
-o.transparent_window("org\\.wezfurlong\\.wezterm")
 
 -- The cockpit is a screen of its own, apart from the desktop: a special
 -- workspace that holds WezTerm, fullscreen, and nothing else. Swipe up with
@@ -13,24 +11,20 @@ o.transparent_window("org\\.wezfurlong\\.wezterm")
 -- Swipe up was Omarchy's agent console, which stays on Super+` .
 local COCKPIT = "special:cockpit"
 local WEZTERM = "org.wezfurlong.wezterm"
-local function cockpit_toggle() return hl.dsp.workspace.toggle_special("cockpit") end
+local TOGGLE = hl.dsp.workspace.toggle_special("cockpit")
 
 hl.workspace_rule({ workspace = COCKPIT, gaps_in = 0, gaps_out = 0, no_border = true, no_rounding = true })
 o.window("org\\.wezfurlong\\.wezterm", { workspace = COCKPIT .. " silent", fullscreen = true })
-o.bind("SUPER + F5", "Cockpit", cockpit_toggle())
-o.rebind("SUPER + ALT + RETURN", "Cockpit", cockpit_toggle())
+o.bind("SUPER + F5", "Cockpit", TOGGLE)
+o.rebind("SUPER + ALT + RETURN", "Cockpit", TOGGLE)
 hl.gesture({ fingers = 3, direction = "up", action = "unset" })
 hl.gesture({ fingers = 3, direction = "up", action = "special", workspace_name = "cockpit" })
 
 -- Hyprland draws fullscreen windows solid, and Omarchy's transparency setting
 -- (Appearance > Windows) leaves them so. The cockpit follows that setting too;
--- setting it runs this file again, and set_prop outranks its rules.
+-- changing it runs this file again, and set_prop outranks its rules.
 local toggles = (os.getenv("XDG_STATE_HOME") or os.getenv("HOME") .. "/.local/state") .. "/omarchy/toggles/hypr/window-"
-local function set(mode)
-  local f = io.open(toggles .. mode .. ".lua")
-  if f then f:close() end
-  return f ~= nil
-end
+local function set(mode) return io.open(toggles .. mode .. ".lua") ~= nil end
 local glass = set("opaque") and "1" or set("glassy") and "0.75" or "0.985"
 local function glaze(window)
   hl.dispatch(hl.dsp.window.set_prop({ window = "address:" .. window.address, prop = "opacity_fullscreen", value = glass }))
@@ -42,16 +36,15 @@ for _, window in ipairs(hl.get_workspace_windows(COCKPIT) or {}) do glaze(window
 local function undim(cockpit) hl.config({ decoration = { dim_special = cockpit and 0 or 0.6 } }) end
 local now = hl.get_workspace(COCKPIT)
 undim(now and now.visible)
-hl.on("workspace.special_active", function(ws) undim(ws and ws.name == COCKPIT) end)
 
--- Running from login on, and again if it was closed when you go there.
+-- Running from login on, and again if it was closed when you go there. (Not on
+-- workspace.created: that also fires for a window just opening there, and would
+-- start a second one.)
 o.launch_on_start("wezterm")
--- (Not on workspace.created: that also fires, still empty, for a window that is
--- just opening there, and would start a second one.)
 hl.on("workspace.special_active", function(ws)
-  if ws and ws.name == COCKPIT and #hl.get_workspace_windows(COCKPIT) == 0 then
-    hl.exec_cmd("pgrep -x wezterm-gui || " .. o.launch("wezterm"))
-  end
+  local here = ws and ws.name == COCKPIT
+  undim(here)
+  if here then hl.exec_cmd("pgrep -x wezterm-gui || " .. o.launch("wezterm")) end
 end)
 
 -- Whatever else opens there, such as a link's browser, belongs to the desktop:
