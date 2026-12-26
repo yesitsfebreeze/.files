@@ -5,7 +5,7 @@ does what is missing:
 
     git clone https://github.com/yesitsfebreeze/.files ~/dev/dotfiles && sh ~/dev/dotfiles/dotfiles.sh --install
 
-It asks for your password once, for pacman. Then press **Super+Alt+Return** for
+It asks for your password once, for pacman. Then press **Super+F5** for
 the cockpit and **F5** inside it for the menu. `rr` pulls and deploys later.
 
 ## What is in this folder
@@ -14,7 +14,7 @@ the cockpit and **F5** inside it for the menu. `rr` pulls and deploys later.
 | --- | --- |
 | `setup.sh` | Packages, font and backup. Sourced by `dotfiles.sh`. |
 | `home/` | Files deployed on top of the shared `home/`, on Omarchy only. |
-| `home/.config/hypr/dotfiles.lua` | The Super+Alt+Return key, WezTerm's terminal tag, borderless windows with 5px corners, and gaps that fit whole terminal cells. |
+| `home/.config/hypr/dotfiles.lua` | The terminal screen, Super+F5 and Super+H, WezTerm's terminal tag and glass, borderless windows with 5px corners, and gaps that fit whole terminal cells. |
 | `home/.config/omarchy/hooks/` | `theme-set` and `font-set`: the terminal follows the OS. |
 | `home/.local/bin/theme-desktop` | The OS follows the terminal's scheme picker, live. |
 
@@ -32,6 +32,31 @@ foot's default 14px padding and gives it WezTerm's font size.
   run `gh auth login` first; without it the installer skips them and says so.
   Mai needs LLVM 17-22 and Arch ships a newer one, hence `llvm22` beside it and
   the `mai-clang` launcher.
+
+## The terminal screen
+
+WezTerm lives on a screen of its own, fullscreen and apart from the desktop.
+**Swipe up with three fingers** or **Super+F5** goes there, and the same goes
+back. It starts at login, and again if you closed it. An app opened from there,
+such as a link's browser, lands on the desktop. Omarchy's agent console had the
+swipe before and stays on Super+` .
+
+## Shard on this laptop
+
+**Super+H** (or Shard in the Omarchy menu): an agent on this laptop or on FEB,
+status, sign in, start and stop. An agent started for a machine works on that one
+only; if it is down, nothing starts.
+
+On the hub this laptop (`omarchy`) offers two projects:
+
+- `desktop`: open or focus an app, windows, workspaces, media, volume, brightness
+  and themes (`omarchy/desktop`, in Mai). Fixed actions only, no commands or files;
+  each one reads the new state back before it reports success.
+- `dotfiles`: this repository, with Shard's session manager, so Claude Code or
+  Codex can be started or resumed here from another machine.
+
+Hooks: `post-boot` reports when Shard is not ready, `post-update` checks what
+.files relies on. Neither repairs or starts anything.
 
 ## Joining the Shard hub
 
@@ -68,9 +93,9 @@ changes the terminal only, and `off` leaves the desktop alone.
 `omarchy font set` also sets the WezTerm font. Departure Mono becomes
 the system font on the first install only.
 
-WezTerm has the same transparency as Omarchy's terminals and follows the same
-setting: Appearance > Windows in the Omarchy menu, or Super+Backspace for one
-window.
+WezTerm follows Omarchy's transparency setting (Appearance > Windows): **Glassy**
+is the see-through one, Transparent is nearly solid. On its fullscreen screen
+too, where Hyprland would draw it solid.
 
 ## Undo
 

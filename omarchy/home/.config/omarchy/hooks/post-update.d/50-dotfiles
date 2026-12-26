@@ -1,0 +1,16 @@
+#!/bin/bash
+# After `omarchy update`: check that what .files relies on still works. It only
+# reports; the repair is `dotfiles.sh --install`, run by you.
+export PATH="$HOME/.local/bin:$PATH"
+bad=()
+err=$(hyprctl configerrors 2>/dev/null | grep -v '^no errors$' | grep .) && bad+=("Hyprland: $err")
+for c in omarchy-theme-set omarchy-theme-bg-set omarchy-shell omarchy-theme-list omarchy-theme-current uwsm-app playerctl wpctl brightnessctl; do
+    command -v "$c" > /dev/null || bad+=("$c is gone")
+done
+mai version > /dev/null 2>&1 || bad+=("mai does not start")
+shard --version > /dev/null 2>&1 || bad+=("shard does not start")
+wezterm --version > /dev/null 2>&1 || bad+=("WezTerm does not start")
+[ ${#bad[@]} -eq 0 ] && { echo ".files: all fine after the update"; exit 0; }
+printf '.files: %s\n' "${bad[@]}"
+omarchy-notification-send "The update broke part of .files" "${bad[0]}" > /dev/null 2>&1
+exit 0

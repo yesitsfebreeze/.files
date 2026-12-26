@@ -1,0 +1,11 @@
+#!/bin/bash
+# After login: say so when Shard is not ready. Starts nothing itself — the
+# service is systemd's — and stays quiet when all is well. The network and the
+# relay need a moment after a boot, hence the retries, off the boot's path.
+(
+    for _ in 1 2 3 4 5 6; do
+        problem=$("$HOME/.local/bin/shard-desk" check) && exit 0
+        sleep 10
+    done
+    omarchy-notification-send "Shard is not ready" "$problem"
+) > /dev/null 2>&1 < /dev/null &

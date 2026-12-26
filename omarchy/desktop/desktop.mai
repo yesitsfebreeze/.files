@@ -1,0 +1,484 @@
+package omarchy_desktop
+
+# desktop: an Omarchy desktop as typed Shard tools. Every tool is one fixed action over the
+# command Omarchy or the desktop already has for it. No tool takes a command, a path or an
+# argument list: an app is an installed .desktop entry, a theme one that Omarchy lists, a
+# window an address Hyprland gave. An action answers success only after it has read the new
+# state back; otherwise it says what it saw instead.
+
+use core:encoding/json
+use core:fmt
+use core:os
+use core:slice
+use core:strings
+use core:time
+use mcps:common as documents
+
+const COMMAND_TIMEOUT = 10 * time.Second
+const OPEN_TIMEOUT = 20 * time.Second
+
+TOOLS := []documents.Tool{
+	{"status", "Read the desktop now: focused window, workspace, volume, brightness, theme and media players.", {}},
+	{"apps", "List the installed apps by name and id. 'query' filters by either.", {"query?:string"}},
+	{"windows", "List the open windows: address, app, workspace and title.", {}},
+	{"themes", "List the Omarchy themes and name the current one.", {}},
+	{"open_app", "Focus an installed app's window, or start the app and wait for its window. 'app' is a name or id from apps.", {"app:string"}},
+	{"focus_window", "Focus one open window by its address from windows.", {"address:string"}},
+	{"workspace", "Switch to workspace 1 to 10.", {"number:integer"}},
+	{"media", "Control a media player: action is play, pause, next or previous. 'player' is a name from status; left out, the active one.", {"action:string", "player?:string"}},
+	{"volume", "Set the speaker volume to 'percent' (0 to 100), or 'muted' to true or false.", {"percent?:integer", "muted?:boolean"}},
+	{"brightness", "Set the built-in screen's brightness to 'percent' (5 to 100).", {"percent:integer"}},
+	{"theme", "Switch the Omarchy theme. 'name' is one from themes.", {"name:string"}},
+}
+
+# The tools that change nothing. A promotion probes one of them.
+READS := []string{"status", "apps", "windows", "themes"}
+
+fn main()
+	problem := documents.serve_stdin(handle, true)
+	if problem != ""
+		documents.reply_error(json.Value(json.Null(nil)), -32600, problem)
+
+fn handle(line: string)
+	context.allocator = context.temp_allocator
+	documents.dispatch_line(line, initialize_result, tools_result, call_tool)
+
+fn initialize_result() -> json.Value
+	return documents.initialize_result("desktop", "Controls the Omarchy desktop of this machine only: apps, windows, media, volume, brightness and themes. Each action reads the new state back before it answers.")
+
+fn tools_result() -> json.Value
+	return documents.table_result(TOOLS, READS)
+
+fn call_tool(id: json.Value, params: json.Object)
+	name, name_ok := params["name"].(json.String)
+	if !name_ok
+		documents.reply_error(id, -32602, "'name' must be a string")
+		return
+	arguments, _ := params["arguments"].(json.Object)
+	if arguments == nil
+		arguments = json.Object{}
+	# Read on every call: this server outlives a logout, the session's addresses do not.
+	session := session_env()
+	text, problem := "", ""
+	switch string(name)
+	case "status"
+		text, problem = tool_status(session)
+	case "apps"
+		text, problem = tool_apps(arguments)
+	case "windows"
+		text, problem = tool_windows(session)
+	case "themes"
+		text, problem = tool_themes(session)
+	case "open_app"
+		text, problem = tool_open_app(session, arguments)
+	case "focus_window"
+		text, problem = tool_focus_window(session, arguments)
+	case "workspace"
+		text, problem = tool_workspace(session, arguments)
+	case "media"
+		text, problem = tool_media(session, arguments)
+	case "volume"
+		text, problem = tool_volume(session, arguments)
+	case "brightness"
+		text, problem = tool_brightness(session, arguments)
+	case "theme"
+		text, problem = tool_theme(session, arguments)
+	else
+		documents.reply_error(id, -32602, fmt.aprintf("unknown tool '%s'", name))
+		return
+	documents.reply(id, documents.call_result(problem if problem != "" else text, problem != ""))
+
+# --- commands -------------------------------------------------------------------------------
+
+# `run` runs one literal argv in the session's environment and answers its trimmed stdout.
+fn run(session: []string, command: ..string) -> (output: string, problem: string)
+	state, stdout, stderr, failure := os.process_exec({command = command, env = session}, context.temp_allocator, timeout = COMMAND_TIMEOUT)
+	if failure != nil
+		return "", fmt.aprintf("%s did not run: %v", command[0], failure)
+	if state.exit_code != 0
+		why := strings.trim_space(string(stderr))
+		return "", fmt.aprintf("%s exited %d%s%s", command[0], state.exit_code, ": " if why != "" else "", why)
+	return strings.trim_space(string(stdout)), ""
+
+# The hub gives a server PATH and HOME only. What names the graphical session comes from the
+# user's service manager, where the login puts it.
+fn session_env() -> []string
+	uid := first_word(run_bare("id", "-u"))
+	runtime := fmt.aprintf("XDG_RUNTIME_DIR=/run/user/%s", uid)
+	home := os.get_env("HOME", context.temp_allocator)
+	path := os.get_env("PATH", context.temp_allocator)
+	base := make([dynamic]string)
+	append(&base, runtime, fmt.aprintf("HOME=%s", home))
+	append(&base, fmt.aprintf("PATH=%s/.local/bin:/usr/share/omarchy/bin:%s", home, path))
+	append(&base, fmt.aprintf("DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%s/bus", uid), "OMARCHY_PATH=/usr/share/omarchy")
+	shown, _ := run(base[:], "systemctl", "--user", "show-environment")
+	for line in strings.split_lines(shown)
+		for key in ([]string{"WAYLAND_DISPLAY=", "HYPRLAND_INSTANCE_SIGNATURE=", "XDG_CURRENT_DESKTOP=", "XDG_SESSION_TYPE=", "LANG="})
+			if strings.has_prefix(line, key)
+				append(&base, line)
+	return base[:]
+
+fn run_bare(command: ..string) -> string
+	_, stdout, _, failure := os.process_exec({command = command}, context.temp_allocator, timeout = COMMAND_TIMEOUT)
+	return "" if failure != nil else string(stdout)
+
+fn first_word(text: string) -> string
+	fields := strings.fields(text)
+	return fields[0] if len(fields) > 0 else ""
+
+fn hypr(session: []string, what: string) -> (value: json.Value, problem: string)
+	text := ""
+	text, problem = run(session, "hyprctl", what, "-j")
+	if problem != ""
+		return nil, fmt.aprintf("no Hyprland session answers (%s)", problem)
+	parse_error: json.Error
+	value, parse_error = json.parse_string(text, parse_integers = true)
+	if parse_error != json.Error.None
+		return nil, fmt.aprintf("hyprctl %s gave no JSON", what)
+	return value, ""
+
+fn lower(text: string) -> string
+	small, _ := strings.to_lower(text)
+	return small
+
+# --- windows --------------------------------------------------------------------------------
+
+struct Window
+	address, class, title: string,
+	workspace: json.Integer,
+	recent:    json.Integer, # 0 = focused, 1 = focused before that
+
+fn windows(session: []string) -> (found: [dynamic]Window, problem: string)
+	value: json.Value
+	value, problem = hypr(session, "clients")
+	if problem != ""
+		return
+	list, _ := value.(json.Array)
+	for entry in list
+		object, _ := entry.(json.Object)
+		place, _ := object["workspace"].(json.Object)
+		window := Window{address = documents.text(object, "address"), class = documents.text(object, "class"), title = documents.text(object, "title")}
+		window.workspace, _ = place["id"].(json.Integer)
+		window.recent, _ = object["focusHistoryID"].(json.Integer)
+		append(&found, window)
+	return
+
+fn active_address(session: []string) -> string
+	value, _ := hypr(session, "activewindow")
+	object, _ := value.(json.Object)
+	return documents.text(object, "address")
+
+fn focus(session: []string, window: Window) -> string
+	if _, problem := run(session, "hyprctl", "dispatch", fmt.aprintf("hl.dsp.focus({{ window = \"address:%s\" }})", window.address)); problem != ""
+		return problem
+	for _ in 0..<20
+		if active_address(session) == window.address
+			return ""
+		time.sleep(100 * time.Millisecond)
+	return fmt.aprintf("asked Hyprland to focus %s, but another window has the focus", window.class)
+
+fn tool_windows(session: []string) -> (string, string)
+	found, problem := windows(session)
+	if problem != ""
+		return "", problem
+	builder := strings.builder_make()
+	for window in found
+		fmt.sbprintf(&builder, "%s  %s  workspace %d  %s%s\n", window.address, window.class, window.workspace, window.title, "  (focused)" if window.recent == 0 else "")
+	return strings.to_string(builder) if len(found) > 0 else "no window is open", ""
+
+fn tool_focus_window(session: []string, arguments: json.Object) -> (string, string)
+	address, _ := documents.string_arg(arguments, "address")
+	found, problem := windows(session)
+	if problem != ""
+		return "", problem
+	for window in found
+		if window.address == address
+			problem = focus(session, window)
+			return fmt.aprintf("focused %s: %s", window.class, window.title), problem
+	return "", fmt.aprintf("no open window has the address '%s'; windows lists them", address)
+
+fn workspace_now(session: []string) -> json.Integer
+	value, _ := hypr(session, "activeworkspace")
+	object, _ := value.(json.Object)
+	number, _ := object["id"].(json.Integer)
+	return number
+
+fn tool_workspace(session: []string, arguments: json.Object) -> (string, string)
+	number, ok := documents.int_value(arguments, "number")
+	if !ok || number < 1 || number > 10
+		return "", "'number' must be 1 to 10"
+	if _, problem := run(session, "hyprctl", "dispatch", fmt.aprintf("hl.dsp.focus({{ workspace = \"%d\" }})", number)); problem != ""
+		return "", problem
+	for _ in 0..<20
+		if int(workspace_now(session)) == number
+			return fmt.aprintf("on workspace %d", number), ""
+		time.sleep(100 * time.Millisecond)
+	return "", fmt.aprintf("still on workspace %d", workspace_now(session))
+
+# --- apps -----------------------------------------------------------------------------------
+
+struct App
+	id, name, class: string,
+
+fn by_name(a, b: App) -> bool
+	return lower(a.name) < lower(b.name)
+
+# The entries the launcher shows; the user's folder wins over the system's.
+fn installed_apps() -> []App
+	found := make([dynamic]App)
+	seen := make(map[string]bool)
+	home := os.get_env("HOME", context.temp_allocator)
+	for directory in ([]string{fmt.aprintf("%s/.local/share/applications", home), "/usr/local/share/applications", "/usr/share/applications"})
+		entries, failure := os.read_all_directory_by_path(directory, context.temp_allocator)
+		if failure != nil
+			continue
+		for entry in entries
+			if !strings.has_suffix(entry.name, ".desktop")
+				continue
+			id := strings.trim_suffix(entry.name, ".desktop")
+			if seen[id]
+				continue
+			seen[id] = true
+			app := App{id = id}
+			hidden := false
+			inside := false
+			for line in strings.split_lines(documents.read_text(fmt.aprintf("%s/%s", directory, entry.name)))
+				if strings.has_prefix(line, "[")
+					inside = strings.trim_space(line) == "[Desktop Entry]"
+				else if !inside
+					continue
+				else if strings.has_prefix(line, "Name=")
+					app.name = strings.trim_space(line[len("Name="):])
+				else if strings.has_prefix(line, "StartupWMClass=")
+					app.class = strings.trim_space(line[len("StartupWMClass="):])
+				else if strings.has_prefix(line, "NoDisplay=true") || strings.has_prefix(line, "Hidden=true")
+					hidden = true
+			if !hidden && app.name != ""
+				append(&found, app)
+	slice.sort_by(found[:], by_name)
+	return found[:]
+
+fn tool_apps(arguments: json.Object) -> (string, string)
+	query, _ := documents.string_arg(arguments, "query")
+	builder := strings.builder_make()
+	for app in installed_apps()
+		if query == "" || strings.contains(lower(app.name), lower(query)) || strings.contains(lower(app.id), lower(query))
+			fmt.sbprintf(&builder, "%s  (%s)\n", app.name, app.id)
+	text := strings.to_string(builder)
+	return text if text != "" else fmt.aprintf("no installed app matches '%s'", query), ""
+
+# An exact name or id, else the only app that contains the text.
+fn find_app(wanted: string) -> (app: App, problem: string)
+	if strings.trim_space(wanted) == ""
+		return {}, "'app' is required; apps lists them"
+	close := make([dynamic]App)
+	for candidate in installed_apps()
+		if lower(candidate.name) == lower(wanted) || lower(candidate.id) == lower(wanted)
+			return candidate, ""
+		if strings.contains(lower(candidate.name), lower(wanted))
+			append(&close, candidate)
+	if len(close) == 1
+		return close[0], ""
+	if len(close) == 0
+		return {}, fmt.aprintf("no installed app is called '%s'; apps lists them", wanted)
+	names := make([dynamic]string)
+	for candidate in close
+		append(&names, candidate.name)
+	return {}, fmt.aprintf("'%s' could be: %s", wanted, strings.join(names[:], ", "))
+
+fn owns(app: App, window: Window) -> bool
+	class := lower(window.class)
+	return class != "" && (class == lower(app.class) || class == lower(app.id) || class == lower(app.name))
+
+fn tool_open_app(session: []string, arguments: json.Object) -> (string, string)
+	wanted, _ := documents.string_arg(arguments, "app")
+	app, problem := find_app(wanted)
+	if problem != ""
+		return "", problem
+	before, before_problem := windows(session)
+	if before_problem != ""
+		return "", before_problem
+	last := -1
+	for window, i in before
+		if owns(app, window) && (last < 0 || window.recent < before[last].recent)
+			last = i
+	if last >= 0
+		problem = focus(session, before[last])
+		return fmt.aprintf("%s was open; focused it on workspace %d", app.name, before[last].workspace), problem
+	# As a service of its own: a scope would keep uwsm-app attached to the app, and end with it.
+	if _, start_problem := run(session, "uwsm-app", "-t", "service", "--", fmt.aprintf("%s.desktop", app.id)); start_problem != ""
+		return "", start_problem
+	started := time.tick_now()
+	for time.tick_since(started) < OPEN_TIMEOUT
+		time.sleep(250 * time.Millisecond)
+		after, _ := windows(session)
+		for window in after
+			known := false
+			for old in before
+				known ||= old.address == window.address
+			# Many entries name no window class: then the window that is new and focused is it.
+			if !known && (owns(app, window) || window.recent == 0)
+				return fmt.aprintf("started %s; its window (%s) is on workspace %d", app.name, window.class, window.workspace), ""
+	return "", fmt.aprintf("%s was started, but no window of it appeared within %v", app.name, OPEN_TIMEOUT)
+
+# --- media, volume, brightness ----------------------------------------------------------------
+
+fn players(session: []string) -> []string
+	text, _ := run(session, "playerctl", "--list-all")
+	return strings.fields(text)
+
+fn track(session: []string, player: string) -> string
+	text, _ := run(session, "playerctl", "--player", player, "metadata", "--format", "{{artist}} - {{title}}")
+	return text
+
+fn playback(session: []string, player: string) -> string
+	text, _ := run(session, "playerctl", "--player", player, "status")
+	return text
+
+fn tool_media(session: []string, arguments: json.Object) -> (string, string)
+	action, _ := documents.string_arg(arguments, "action")
+	if !slice.contains([]string{"play", "pause", "next", "previous"}, action)
+		return "", "'action' must be play, pause, next or previous"
+	known := players(session)
+	if len(known) == 0
+		return "", "no media player is running; open_app starts one"
+	player, named := documents.string_arg(arguments, "player")
+	if named && player != ""
+		if !slice.contains(known, player)
+			return "", fmt.aprintf("no player is called '%s'; running: %s", player, strings.join(known, ", "))
+	else
+		player = known[0]
+		for candidate in known
+			if playback(session, candidate) == "Playing"
+				player = candidate
+				break
+	old := track(session, player)
+	if _, problem := run(session, "playerctl", "--player", player, action); problem != ""
+		return "", problem
+	for _ in 0..<30
+		time.sleep(100 * time.Millisecond)
+		state, now := playback(session, player), track(session, player)
+		done := false
+		switch action
+		case "play"
+			done = state == "Playing"
+		case "pause"
+			done = state == "Paused" || state == "Stopped"
+		else
+			done = now != old
+		if done
+			return fmt.aprintf("%s: %s, %s", player, state, now), ""
+	return "", fmt.aprintf("%s took '%s' but is still %s, %s", player, action, playback(session, player), track(session, player))
+
+fn volume_now(session: []string) -> (percent: int, muted: bool, problem: string)
+	text := ""
+	text, problem = run(session, "wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@")
+	if problem != ""
+		return
+	muted = strings.contains(text, "[MUTED]")
+	# "Volume: 0.43": digits only, so 0.43 is 43 and 1.00 is 100.
+	for character in text
+		if character == '['
+			break
+		if character >= '0' && character <= '9'
+			percent = percent * 10 + int(character - '0')
+	return
+
+fn volume_text(session: []string) -> string
+	percent, muted, problem := volume_now(session)
+	return problem if problem != "" else fmt.aprintf("%d %%%s", percent, ", muted" if muted else "")
+
+fn tool_volume(session: []string, arguments: json.Object) -> (string, string)
+	percent, has_percent := documents.int_value(arguments, "percent")
+	mute_value, has_mute := arguments["muted"].(json.Boolean)
+	mute := bool(mute_value)
+	if !has_percent && !has_mute
+		return "", "give 'percent' (0 to 100) or 'muted' (true or false)"
+	if has_percent
+		if percent < 0 || percent > 100
+			return "", "'percent' must be 0 to 100"
+		if _, problem := run(session, "wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", fmt.aprintf("%d%%", percent)); problem != ""
+			return "", problem
+	if has_mute
+		if _, problem := run(session, "wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "1" if mute else "0"); problem != ""
+			return "", problem
+	now, now_muted, problem := volume_now(session)
+	if problem != ""
+		return "", problem
+	if (has_percent && abs(now - percent) > 1) || (has_mute && now_muted != mute)
+		return "", fmt.aprintf("the volume did not change as asked; it is %s", volume_text(session))
+	return fmt.aprintf("volume %s", volume_text(session)), ""
+
+fn brightness_now(session: []string) -> (percent: int, problem: string)
+	text := ""
+	text, problem = run(session, "brightnessctl", "--class=backlight", "-m")
+	if problem != ""
+		return
+	fields := strings.split(text, ",") # device,class,value,percent%,max
+	if len(fields) < 5
+		return 0, "this machine has no backlight to read"
+	for character in fields[3]
+		if character >= '0' && character <= '9'
+			percent = percent * 10 + int(character - '0')
+	return
+
+fn tool_brightness(session: []string, arguments: json.Object) -> (string, string)
+	percent, ok := documents.int_value(arguments, "percent")
+	# Below 5 % the screen looks off, and whoever asked may not see how to undo it.
+	if !ok || percent < 5 || percent > 100
+		return "", "'percent' must be 5 to 100"
+	if _, problem := run(session, "brightnessctl", "--class=backlight", "set", fmt.aprintf("%d%%", percent)); problem != ""
+		return "", problem
+	now, problem := brightness_now(session)
+	if problem != ""
+		return "", problem
+	if abs(now - percent) > 1
+		return "", fmt.aprintf("the brightness is %d %%, not %d %%", now, percent)
+	return fmt.aprintf("brightness %d %%", now), ""
+
+# --- themes ---------------------------------------------------------------------------------
+
+fn theme_now(session: []string) -> string
+	name, _ := run(session, "omarchy-theme-current")
+	return name
+
+fn tool_themes(session: []string) -> (string, string)
+	list, problem := run(session, "omarchy-theme-list")
+	return fmt.aprintf("current: %s\n\n%s", theme_now(session), list), problem
+
+fn tool_theme(session: []string, arguments: json.Object) -> (string, string)
+	wanted, _ := documents.string_arg(arguments, "name")
+	list, problem := run(session, "omarchy-theme-list")
+	if problem != ""
+		return "", problem
+	for name in strings.split_lines(list)
+		if lower(name) != lower(strings.trim_space(wanted))
+			continue
+		# Setting a theme again would swap its wallpaper.
+		if lower(theme_now(session)) == lower(name)
+			return fmt.aprintf("theme %s was already set", name), ""
+		if _, set_problem := run(session, "omarchy-theme-set", name); set_problem != ""
+			return "", set_problem
+		now := theme_now(session)
+		return fmt.aprintf("theme %s", now), "" if lower(now) == lower(name) else fmt.aprintf("the theme is still %s", now)
+	return "", fmt.aprintf("no theme is called '%s'; themes lists them", wanted)
+
+# --- status ---------------------------------------------------------------------------------
+
+fn tool_status(session: []string) -> (string, string)
+	found, problem := windows(session)
+	if problem != ""
+		return "", problem
+	focused := "none"
+	for window in found
+		if window.recent == 0
+			focused = fmt.aprintf("%s: %s", window.class, window.title)
+	builder := strings.builder_make()
+	fmt.sbprintf(&builder, "workspace: %d\nfocused: %s\nwindows: %d\nvolume: %s\n", workspace_now(session), focused, len(found), volume_text(session))
+	light, light_problem := brightness_now(session)
+	if light_problem == ""
+		fmt.sbprintf(&builder, "brightness: %d %%\n", light)
+	fmt.sbprintf(&builder, "theme: %s\n", theme_now(session))
+	for player in players(session)
+		fmt.sbprintf(&builder, "player %s: %s, %s\n", player, playback(session, player), track(session, player))
+	return strings.to_string(builder), ""

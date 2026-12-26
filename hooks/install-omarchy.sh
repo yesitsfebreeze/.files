@@ -11,6 +11,15 @@ line='require("hypr.dotfiles")'
 [ -f "$bindings" ] || : > "$bindings"
 grep -Fqx "$line" "$bindings" || printf '\n%s\n' "$line" >> "$bindings"
 
+# The Shard submenu goes at the top of the menu file, between its two markers;
+# the rest of the file is yours.
+menu="$HOME/.config/omarchy/extensions/omarchy-menu.jsonc"
+ours="$(cd "$(dirname "$0")/.." && pwd)/omarchy/menu.jsonc"
+mkdir -p "${menu%/*}"; [ -s "$menu" ] || printf '{\n}\n' > "$menu"
+new=$(sed '/>>> \.files/,/<<< \.files/d' "$menu" | awk -v f="$ours" '
+    { print } !done && /^[[:space:]]*\{/ { while ((getline l < f) > 0) print l; done = 1 }')
+[ "$new" = "$(cat "$menu")" ] || printf '%s\n' "$new" > "$menu"
+
 # foot sits flush with its window at WezTerm's size, so both share the cell
 # hypr/dotfiles.lua computes the gaps from. Only Omarchy's own default
 # is replaced: foot.ini is a file `omarchy font set` writes, and yours.

@@ -1,0 +1,52 @@
+#!/bin/bash
+# shard-desk — what the Shard menu (Super+H) runs on this laptop.
+#
+#   shard-desk status          the service, the main hub and its machines
+#   shard-desk sign-in         let this laptop's agents use the main hub: opens
+#                              the approval page and waits for the code
+#   shard-desk start | stop | restart   this laptop's hub
+#   shard-desk agent MACHINE   Claude Code with Shard, working on MACHINE only
+#   shard-desk check           quiet; one line per problem, exit 1 if any
+set -u
+hub=https://shard.taild2c9f4.ts.net/mcp
+PATH="$HOME/.local/bin:$PATH"
+machines() {
+    timeout 15 shard call "$hub" tools/call '{"name":"list","arguments":{"action":"machines"}}' 2>/dev/null \
+        | jq -er '.result.content[0].text | fromjson | .[] | [.id, .status] | @tsv' 2>/dev/null
+}
+problems() {
+    systemctl --user is-active --quiet shard.service || { echo "the Shard service is not running: shard-desk start"; return; }
+    tailscale status > /dev/null 2>&1 || { echo "Tailscale is not connected: tailscale up"; return; }
+    list=$(machines) || { echo "not signed in to the main hub: shard-desk sign-in"; return; }
+    grep -q "^omarchy	up" <<< "$list" || echo "the main hub does not see this laptop: shard-desk restart"
+}
+case ${1:-status} in
+status)
+    echo "this laptop  $(systemctl --user is-active shard.service)"
+    echo "main hub     ${hub%/mcp}"
+    p=$(problems); [ -z "$p" ] || { printf '\n!! %s\n' "$p"; exit 1; }
+    echo; machines | sed 's/^self	/hub	/' | column -t ;;
+check) p=$(problems); [ -z "$p" ] || { printf '%s\n' "$p"; exit 1; } ;;
+sign-in)
+    machines > /dev/null && { echo "already signed in"; exit 0; }
+    # The code is good for minutes only, so the page opens with it.
+    shard login "$hub" 2>&1 | while IFS= read -r line; do
+        printf '%s\n' "$line"
+        if [[ $line =~ (https://[^ ]+/oauth/verify).*enter\ ([A-Z0-9-]+) ]]; then
+            printf '%s' "${BASH_REMATCH[2]}" | wl-copy
+            echo "The code is on the clipboard; approve it with your hub passkey."
+            setsid xdg-open "${BASH_REMATCH[1]}" > /dev/null 2>&1 < /dev/null &
+        fi
+    done
+    exit "${PIPESTATUS[0]}" ;;
+start|stop|restart)
+    systemctl --user "$1" shard.service && echo "Shard: $(systemctl --user is-active shard.service)" ;;
+agent)
+    m=${2:?usage: shard-desk agent MACHINE}
+    state=$(machines) || { echo "not signed in to the main hub: shard-desk sign-in"; exit 1; }
+    # A machine that is down is an error, never a reason to use another one.
+    grep -q "^$m	up" <<< "$state" || { echo "$m is not up on the hub; nothing was started"; exit 1; }
+    printf '\033]0;Shard: %s\007' "$m"
+    exec claude --append-system-prompt "The person chose the machine '$m' for this conversation. Use the shard tools with machine: \"$m\" on every call and name '$m' when you report a result. If '$m' or a project on it does not answer, say so and stop: never use another machine instead. On 'omarchy' the project 'desktop' controls this laptop's desktop." ;;
+*) sed -n '2,/^set/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 1 ;;
+esac

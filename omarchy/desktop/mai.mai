@@ -1,0 +1,13 @@
+---
+mai: "dev"
+name: dotfiles/omarchy-desktop
+version: "0.1.0"
+entry: .
+---
+
+```markdown
+# desktop
+
+This laptop's desktop as Shard tools. Built by `omarchy/setup.sh` against the MCP library in
+the Shard checkout (`-collection:mcps=<shard>/builtin/mcps`).
+```

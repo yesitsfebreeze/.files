@@ -1,0 +1,11 @@
+{
+	"schema_version": 2,
+	"package": {
+		"name": "dotfiles/omarchy-desktop",
+		"version": "0.1.0",
+		"edition": ""
+	},
+	"dependencies": [
+
+	]
+}

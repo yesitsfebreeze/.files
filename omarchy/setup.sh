@@ -142,6 +142,48 @@ mai_and_shard() {
 # local: nothing else needs it. The link needs a credential made once on the
 # main hub (README, "Joining the hub"); it is a secret and never in this repo.
 SHARD_HUB=https://shard.taild2c9f4.ts.net/mcp
+# What this laptop offers on the hub, as two projects:
+#   desktop   omarchy/desktop, the typed desktop actions and nothing else: what
+#             Shard adds to a project by itself (files, exec, ...) is excluded
+#   dotfiles  this repository, with Shard's session manager, so an agent can be
+#             started or resumed here from any conversation on the hub
+hub_projects() {
+    _lib=$HOME/.local/lib/omarchy-desktop; _st=$HOME/.local/state; _repo=${home_src%/home}
+    mkdir -p "$_lib/root" "$_st/shard-sessions" && chmod 700 "$_st/shard-sessions"
+    _rev=$(cat "$_repo/omarchy/desktop"/*.mai "$_st/dotfiles/shard.rev" 2>/dev/null | sha256sum | cut -c1-64)
+    if [ ! -x "$_lib/desktop" ] || [ ! -x "$_lib/sessions" ] || [ "$(cat "$_st/dotfiles/desktop.rev" 2>/dev/null)" != "$_rev" ]; then
+        _mai=$HOME/.local/bin/mai; _shsrc=$HOME/dev/shard
+        "$_mai" build "$_repo/omarchy/desktop" "-out:$_lib/desktop.new" "-collection:mcps=$_shsrc/builtin/mcps" \
+            && "$_mai" build "$_shsrc/src/sessions/mcp" "-out:$_lib/sessions.new" \
+            && mv "$_lib/desktop.new" "$_lib/desktop" && mv "$_lib/sessions.new" "$_lib/sessions" \
+            && printf '%s\n' "$_rev" > "$_st/dotfiles/desktop.rev" \
+            || { warn "shard: desktop or session server not built"; return; }
+        _restart=1
+    fi
+    put_json "$HOME/.shard/sessions.json" "$(jq -n --arg st "$_st/shard-sessions" --arg repo "$_repo" \
+        --arg claude "$(command -v claude)" --arg codex "$(command -v codex)" '{
+        version: 1, machine: "omarchy", state_dir: $st,
+        workspaces: {dotfiles: {root: $repo, project: "dotfiles"}},
+        harnesses: ({claude: {command: [$claude], env: []}, codex: {command: [$codex], env: []}}
+            | with_entries(select(.value.command[0] != "")))}')"
+    put_json "$HOME/.shard/config.json" "$(jq --arg lib "$_lib" --arg repo "$_repo" --arg cfg "$HOME/.shard/sessions.json" '
+        .projects.desktop = {
+            root: ($lib + "/root"),
+            servers: {desktop: {command: [$lib + "/desktop"], timeout_ms: 40000}},
+            exclude: ["fs", "memory", "planning", "search", "code", "events", "exec", "knowledge"]}
+        | .projects.dotfiles = {
+            root: $repo,
+            servers: {sessions: {command: [$lib + "/sessions", "--config", $cfg], timeout_ms: 30000}},
+            exclude: ["exec"]}' "$HOME/.shard/config.json")"
+}
+
+# Writes only a real change, and notes that the hub has to read it.
+put_json() {
+    [ -n "$2" ] || { warn "shard: $1 not written"; return; }
+    [ "$2" != "$(cat "$1" 2>/dev/null)" ] || return 0
+    (umask 077; printf '%s\n' "$2" > "$1.new") && mv "$1.new" "$1"; _restart=1
+}
+
 shard_hub() {
     [ -x "$HOME/.local/bin/shard" ] || return
     _sh=$HOME/.shard; _local=http://127.0.0.1:8766/mcp
@@ -155,6 +197,8 @@ shard_hub() {
         _new=1
     fi
     systemctl --user daemon-reload
+    _restart=""; hub_projects
+    [ -z "$_restart" ] || systemctl --user try-restart shard.service
     systemctl --user enable --now --quiet shard.service || warn "shard: service did not start"
     if [ -n "${_new-}" ]; then
         _n=0; until curl -fsS -o /dev/null --max-time 2 http://127.0.0.1:8766/ 2>/dev/null || [ $_n -ge 30 ]; do _n=$((_n + 1)); sleep 1; done
