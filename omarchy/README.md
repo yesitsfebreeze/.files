@@ -45,7 +45,8 @@ swipe before and stays on Super+` .
 
 ## The machine overview
 
-**Swipe down with three fingers** brings up btop from below, fullscreen: processor, memory,
+**Swipe down with three fingers** brings up btop from below, fullscreen in
+WezTerm with the same theme, font and wallpaper as the cockpit: processor, memory,
 network, and the running programs with the heaviest on processor time first.
 Swipe up goes back. It has its own settings in `~/.config/btop/machine.conf`.
 The Omarchy menu had the swipe before and stays on Super+Space.

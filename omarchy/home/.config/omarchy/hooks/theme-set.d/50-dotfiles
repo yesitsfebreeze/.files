@@ -8,6 +8,7 @@ current="$HOME/.local/state/omarchy/current"
 slug=${1:-$(cat "$current/theme.name")}
 slug=$(printf '%s' "$slug" | tr 'A-Z ' 'a-z-' | tr -cd 'a-z0-9._-')
 theme="$HOME/.config/tinted-theming/tinty/theme.sh"
+pkill -USR2 -x btop || :    # reads its theme again
 export THEME_DESKTOP=0    # the desktop is what changed: do not set it again
 if [ -f "$current/theme/scheme" ]; then
     "$theme" --apply "$(cat "$current/theme/scheme")"

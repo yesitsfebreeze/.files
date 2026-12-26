@@ -19,9 +19,10 @@ o.bind("SUPER + F5", "Cockpit", TOGGLE)
 o.rebind("SUPER + ALT + RETURN", "Cockpit", TOGGLE)
 
 -- The machine overview is the cockpit's mirror image: btop, heaviest programs
--- first, on a screen of its own. Swipe down goes there, swipe up goes back.
+-- first, in a WezTerm of its own. Swipe down goes there, swipe up goes back.
 -- Swipe down was the Omarchy menu, which stays on Super+Space.
 local MACHINE = "special:machine"
+local BTOP = "org.omarchy.machine"
 hl.workspace_rule({ workspace = MACHINE, gaps_in = 0, gaps_out = 0, no_border = true, no_rounding = true })
 o.window("org\\.omarchy\\.machine", { workspace = MACHINE .. " silent", fullscreen = true })
 
@@ -56,7 +57,7 @@ swipe("up", COCKPIT, MACHINE)
 swipe("down", MACHINE, COCKPIT)
 
 -- Hyprland draws fullscreen windows solid, and Omarchy's transparency setting
--- (Appearance > Windows) leaves them so. The cockpit follows that setting too;
+-- (Appearance > Windows) leaves them so. Both screens follow that setting too;
 -- changing it runs this file again, and set_prop outranks its rules.
 local toggles = (os.getenv("XDG_STATE_HOME") or os.getenv("HOME") .. "/.local/state") .. "/omarchy/toggles/hypr/window-"
 local function set(mode) return io.open(toggles .. mode .. ".lua") ~= nil end
@@ -64,26 +65,30 @@ local glass = set("opaque") and "1" or set("glassy") and "0.75" or "0.985"
 local function glaze(window)
   hl.dispatch(hl.dsp.window.set_prop({ window = "address:" .. window.address, prop = "opacity_fullscreen", value = glass }))
 end
-for _, window in ipairs(hl.get_workspace_windows(COCKPIT) or {}) do glaze(window) end
+for _, screen in ipairs({ COCKPIT, MACHINE }) do
+  for _, window in ipairs(hl.get_workspace_windows(screen) or {}) do glaze(window) end
+end
 
 -- Omarchy dims what is behind a special workspace. Its console needs that; the
 -- glass here would only turn black.
-local function undim(cockpit) hl.config({ decoration = { dim_special = cockpit and 0 or 0.6 } }) end
-local now = hl.get_workspace(COCKPIT)
-undim(now and now.visible)
+local function ours(ws) return ws and (ws.name == COCKPIT or ws.name == MACHINE) end
+local function undim(here) hl.config({ decoration = { dim_special = here and 0 or 0.6 } }) end
+undim(ours(hl.get_active_special_workspace()))
 
 -- Running from login on, and again if it was closed when you go there. (Not on
 -- workspace.created: that also fires for a window just opening there, and would
 -- start a second one.)
 o.launch_on_start("wezterm")
 hl.on("workspace.special_active", function(ws)
-  local here = ws and ws.name == COCKPIT
-  undim(here)
-  if here then hl.exec_cmd("pgrep -x wezterm-gui || " .. o.launch("wezterm")) end
+  undim(ours(ws))
+  -- (Without arguments: btop's WezTerm has some.)
+  if ws and ws.name == COCKPIT then hl.exec_cmd("pgrep -fx '.*wezterm-gui' || " .. o.launch("wezterm")) end
   -- btop starts on the first visit and then stays, so its graphs have a past.
-  -- (The ^ keeps pgrep from finding the shell and terminal that run it.)
+  -- (The ^ keeps pgrep from finding the shell and terminal that run it. With
+  -- --config, btop looks for themes only where --themes-dir says.)
   if ws and ws.name == MACHINE then
-    hl.exec_cmd("pgrep -f '^btop --config .*machine' || omarchy-launch-tui --app-id=org.omarchy.machine --title=Machine btop --config ~/.config/btop/machine.conf")
+    hl.exec_cmd("pgrep -f '^btop --config .*machine' || " .. o.launch("wezterm start --class " .. BTOP
+      .. " -- btop --config ~/.config/btop/machine.conf --themes-dir ~/.config/btop/themes"))
   end
 end)
 
@@ -91,8 +96,8 @@ end)
 -- it moves to the workspace underneath, and the view follows it.
 hl.on("window.open", function(window)
   local ws = window and window.workspace
-  if not ws or ws.name ~= COCKPIT then return end
-  if window.class == WEZTERM then return glaze(window) end
+  if not ours(ws) then return end
+  if window.class == WEZTERM or window.class == BTOP then return glaze(window) end
   local below = ws.monitor and ws.monitor.active_workspace
   if below then hl.dispatch(hl.dsp.window.move({ window = "address:" .. window.address, workspace = tostring(below.id), follow = true })) end
 end)
