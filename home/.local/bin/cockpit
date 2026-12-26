@@ -49,6 +49,10 @@ def action:
 (if $path == "" then range(1; 10) as $n |
     "bind-key -T cockpit \($n) { switch-client -T root ; if -F \"#{W:#{?#{==:#{window_index},\($n)},1,}}\" { select-window -t :=\($n) } { new-window -t :\($n) -c ~ } }"
  else empty end),
+# Shift+number, as a US layout types it.
+(if $path == "" then ("!@#$%^&*(" | split("") | to_entries[]) as {key: $i, value: $k} |
+    "bind-key -T cockpit \($k | q) { switch-client -T root ; if -F \"#{P:#{?#{&&:#{E:@real-pane},#{==:#{pane_index},\($i + 1)}},1,}}\" { select-pane -t :.\($i + 1) } }"
+ else empty end),
 ("set -g @cockpit-menu-\($table) " +
     ((if $path == "" then "" else ("#[fg=colour7]⌫#[fg=colour8] back" | click("BSpace")) + "  " end) +
      ("#[fg=colour7]Esc#[fg=colour8] close" | click("Escape")) + "  " +

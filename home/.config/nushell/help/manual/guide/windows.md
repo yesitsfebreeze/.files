@@ -172,17 +172,31 @@ Nothing to press. The left of the bar is the mode — NORMAL, COCKPIT while `F5`
 
 See also: [`F5`](./windows.md#f5)
 
-## `a lone pane`
+## `F5 Shift+1…9`
 
-**A window with one pane has no border**
+**Jump to a pane by its number**
 
 *terminal*
 
-Nothing to press. A window holding one pane shows it with no frame and no header, zen or not; split it and the frames and headers come back.
+Press `F5`, then Shift and the number shown in reverse at the start of a pane's title: you are in that pane. Without Shift the digit goes to that window. A number without a pane does nothing.
 
 > **Why it is this way**
 >
-> `@lone` counts the window's panes that are not zen spacers or popups inside one tmux format (`#{P:…}`); the layout and new-window hooks set the window's `pane-border-status off` and `pane-border-type joined` when it is one and unset both when it is not. No fork, and each set is guarded by the current value, since the set itself relayouts and fires the hook again.
+> A terminal sends the shifted character, not Shift and a digit, so the cockpit binds `!@#$%^&*(`: a US layout.
+
+See also: [`F5`](./windows.md#f5) · [`a lone pane`](./windows.md#a-lone-pane)
+
+## `a lone pane`
+
+**A window with one pane has no frame**
+
+*terminal*
+
+Nothing to press. A window holding one pane shows its title but no frame, zen or not; split it and the active pane gets its frame.
+
+> **Why it is this way**
+>
+> `@lone` counts the window's panes that are not zen spacers or popups inside one tmux format (`#{P:…}`); the layout and new-window hooks set the window's `pane-active-border-style` to `hidden` and `pane-border-type joined` when it is one and unset both when it is not. No fork, and each set is guarded by the current value, since the set itself relayouts and fires the hook again.
 
 See also: [`F5 w z`](./windows.md#f5-w-z)
 

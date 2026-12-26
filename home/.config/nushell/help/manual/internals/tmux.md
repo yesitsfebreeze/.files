@@ -308,45 +308,21 @@ A binding that does not end in `switch-client -T` therefore *ends* the mode,
 which is why the arrows and `q` re-arm `jump` and the splits, which should
 end it, do not.
 
-### `p p` — jump to a pane by its number
+### Shift+number — jump to a pane by its number
 
-`p p` runs `~/.local/bin/tmux-jump CLIENT`: the client's window is captured
-pane by pane — visible rows only, escape sequences kept — into one ANSI
-composite the exact size of the window area, and a borderless popup over
-that very area cats it: the screen appears **frozen** for as long as the
-mode lasts, while the status line below the popup stays live. On the
-composite each pane gets its number: the pane's index — the digit itself,
-`2` — in the middle of the pane inside one of our own rounded boxes,
-colour8 like the pickers', **no background**: a 9-wide, 5-tall
-footprint entirely **cleared** to the default ground, the 5-wide, 3-tall
-box centred in it — one blank row above and below, two blank columns left
-and right, a blank cell either side of the digit inside the border — so
-the digit reads against a clean plate however busy the pane behind it. One
-key decides: a digit jumps to the pane its index's last digit
-names (tmux's own `display-panes` rule; the first match wins, spacers
-skipped), any other key closes with nothing run.
-
-- TRAP: the composite is built **before** the popup opens and the popup
-  only cats it — a frozen screen costs one process spawn, the same single
-  blank frame the cockpit's own open pays.
-- TRAP: DECAWM (`?7l`) is off inside the popup: a partially visible pane —
-  a half-clipped zen column — would otherwise wrap its content onto the
-  row below.
-- In zen the spacers are neither captured nor numbered, the floated columns
-  are panes and are numbered like any other, and a column wholly off-screen
-  (the carousel's waiting columns) is skipped. A zoomed window captures
-  and numbers the zoomed pane alone.
+`F5` and a digit goes to that window, `F5` and Shift and a digit to that pane:
+the number in reverse video at the start of each pane's title. The cockpit
+compiler binds both rows. A terminal sends the shifted character, not
+"Shift+1", so the row is `!@#$%^&*(`, a US layout. A number without a pane, or
+that of a zen spacer, does nothing.
 
 ### Pane borders
 
 `pane-border-lines single` uses tmux's default straight separators.
-`pane-border-status off` (since 2026-10-02): no title row anywhere. The only
-chrome on screen is the active pane's rounded frame (`pane-border-type
-separate-active`, `pane-border-lines rounded`), a lone pane included, above
-the status bar at the foot. `pane-border-format` stays
-defined, so `set -w pane-border-status bottom` at the prompt brings the labels
-back for one window. Stock tmux 3.7c rejects `rounded` for pane borders;
-rounded corners are available for popups only.
+`pane-border-status top`: every pane shows its title, whatever its frame does.
+Only the active pane is framed (`pane-border-type separate-active`,
+`pane-border-lines rounded`); a lone pane has a title and no frame. Stock tmux
+3.7c rejects `rounded` for pane borders.
 
 ### Pane numbers are only honest with the border
 
@@ -357,8 +333,9 @@ The label is plain text on the border line, like a popup's title:
 `2  ~/dev main* ↑2  3 hours ago`. It uses the same local-host OSC 7 check as
 the status bar, falling back to `pane_current_path` and shortening the home
 directory to `~`. Nushell does not update its process cwd, so OSC 7 is needed
-to follow `cd`. There are no fills and no reverse video: focus is the border's
-own colour. The roles are tinted-tmux's own (its `base24.mustache`): active
+to follow `cd`. Only the number is in reverse video; an inactive title is
+colour 8, as the frame colour (`base01`) is too dim to read. Focus is the
+border's own colour. The roles are tinted-tmux's own (its `base24.mustache`): active
 frame `base04`, inactive `base01`; theme.sh writes them to `colors.conf`, so a
 palette switch updates both, and tmux.conf's ANSI slots are only the fallback
 before that file exists.
@@ -577,14 +554,12 @@ again, each column's panes at equal heights.
   are not `@zen_float`; stock tmux has no such pane and the unknown variable
   is empty. While a popup is the active pane apply does nothing (the
   layout's `a` is on the popup, which is not in the carousel).
-- **A lone pane has no border, zen or not.** `@lone` in tmux.conf counts the
-  window's real panes in one format (`#{P:…}`); the layout and new-window
-  hooks set the window's `pane-border-status off` and `pane-border-type
-  joined` when it is one and unset both when it is not, each guarded by the
-  current value because the set relayouts and fires the hook again. In zen
-  the seams to the spacers are drawn in the lone pane's active style, so
-  apply also sets `pane-active-border-style hidden` on it (a pane option on
-  this build); leaving zen or splitting unsets it on every real pane.
+- **A lone pane has a title but no frame, zen or not.** `@lone` in tmux.conf
+  counts the window's real panes in one format (`#{P:…}`); the layout and
+  new-window hooks set both of the window's border styles to `hidden` (the title
+  says `nohidden`) and `pane-border-type joined` when it is one and unset
+  both when it is not, each guarded by the current value because the set
+  relayouts and fires the hook again. That also hides the seams to the spacers.
 - **The hooks are `window-layout-changed`, `after-new-window`,
   `after-new-session` and `after-select-pane`**, the zen ones `run-shell -b`
   behind an `if -F '#{@zen}'`: with zen off a focus change or resize forks
@@ -1056,9 +1031,8 @@ the `$HOME` reaches the format literally, nothing matches, and the row prints
 the full `/Users/...` path with no error to say why — measured 2026-09-01 while
 building the cwd segment. It is why both arms of the SSH test are double-quoted.
 
-Every pane keeps its top border label visible, except a lone pane: the
-`@lone` hook turns the window's border status off while it holds one real
-pane ("F5 w z — zen mode").
+Every pane keeps its top border label visible, a lone pane included ("F5 w z —
+zen mode").
 
 ## Claude's state is no longer drawn
 

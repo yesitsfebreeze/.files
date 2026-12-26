@@ -21,7 +21,8 @@ Every entry links to where the guide explains it.
 | `F5 p r` | Even the panes out, every level of the layout | terminal | [Move around windows and panes](../guide/windows.md#f5-p-r) |
 | `F5 w z` | Zen: one pane centred, its neighbours dimmed and cut off beside it | terminal | [Move around windows and panes](../guide/windows.md#f5-w-z) |
 | `Cmd+← / Cmd+→` | Step to the previous or next window | terminal | [Move around windows and panes](../guide/windows.md#cmd-cmd) |
-| `a lone pane` | A window with one pane has no border | terminal | [Move around windows and panes](../guide/windows.md#a-lone-pane) |
+| `F5 Shift+1…9` | Jump to a pane by its number | terminal | [Move around windows and panes](../guide/windows.md#f5-shift-1-9) |
+| `a lone pane` | A window with one pane has no frame | terminal | [Move around windows and panes](../guide/windows.md#a-lone-pane) |
 | `the status bar` | Read the bar across the top | terminal | [Move around windows and panes](../guide/windows.md#the-status-bar) |
 | `the session survives` | Close the terminal without losing your work | terminal | [Move around windows and panes](../guide/windows.md#the-session-survives) |
 | `F5 m` | Freeze the screen, select text — then modify it | terminal | [Copy and paste](../guide/copy.md#enter-copy-mode) |

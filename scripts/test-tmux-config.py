@@ -188,6 +188,14 @@ class Config(unittest.TestCase):
         self.wait(lambda: self.state('#{window_index}') == '3')
         self.assertEqual(self.state('#{session_windows}'), '4')
 
+    def test_shift_number_jumps_to_pane(self):
+        for _ in range(2):
+            self.tmux('split-window', '-h', '-t', 'check')
+        for key, pane in (('!', '1'), ('#', '3'), ('@', '2'), ('$', '2')):  # there is no pane 4
+            self.client.send('\x1b[15~' + key)
+            self.client.pump(.1)
+            self.wait(lambda: self.state('#{pane_index} #{client_key_table}') == pane + ' root')
+
     def test_reload_and_bad_json(self):
         for _ in range(2):
             self.tmux('source-file', str(self.conf / 'tmux.conf'))
@@ -260,9 +268,10 @@ class Config(unittest.TestCase):
         self.tmux('split-window', '-h', '-t', 'check')
         pane = self.state('#{pane_id}')
         self.tmux('kill-pane', '-t', pane)
-        self.wait(lambda: self.state('#{pane-border-status}') == 'off')
+        self.wait(lambda: self.state('#{pane-active-border-style}') == 'fg=colour7,hidden')
+        self.assertEqual(self.state('#{pane-border-status}'), 'top')
         self.tmux('split-window', '-h', '-t', 'check')
-        self.wait(lambda: self.state('#{pane-border-status}') == 'top')
+        self.wait(lambda: 'hidden' not in self.state('#{pane-active-border-style}'))
 
 
 class OpenLink(unittest.TestCase):

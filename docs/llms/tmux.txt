@@ -21,6 +21,8 @@ Malformed JSON leaves the last compiled menu intact.
 Plain arrows close into move mode. Alt+arrow splits the whole window,
 Shift+arrow the current pane; both focus the new pane in normal mode.
 Digits choose an exact window index, creating missing windows at ~.
+Shift+digit (US layout: !@#$%^&*() focuses the pane with that index, the
+number in reverse in its title; a missing one does nothing.
 Group keys and Backspace switch native tables; Enter, Escape and unbound
 keys close. cockpit --open supports the editor-side opener.
 The pane count uses native session/window/pane format loops. Enter’s URL

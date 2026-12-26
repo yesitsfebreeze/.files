@@ -59,10 +59,8 @@ idx() { tmux list-panes -t "$win" -f "$1" -F '#{pane_index}' | paste -sd, -; }
 cols() { tmux list-panes -t "$win" -f "$real" -F "\"#{pane_id}\":\"#{?#{@zen_col},#{@zen_col},$1}\"" | paste -sd, - | sed 's/.*/{&}/'; }
 # shellcheck disable=SC2086
 kill_spacers() { for p in $spacers; do tmux kill-pane -t "$p"; done; }
-# shellcheck disable=SC2086
-show_borders() { for p in $reals; do tmux set -pu -t "$p" pane-active-border-style; done; }
 if [ "$(tmux show -gqv @zen)" != 1 ]; then
-    kill_spacers; show_borders
+    kill_spacers
     # Floated panes back into the tiling: columns side by side, their panes stacked.
     [ -n "$(tmux list-panes -t "$win" -f '#{&&:#{@zen_float},#{pane_floating_flag}}' -F x)" ] || exit 0
     out=$(tmux display -p -t "$win" '#{window_layout}' | jq -c --argjson col "$(cols '#{pane_id}')" '
@@ -87,11 +85,6 @@ fi
 for p in $(tmux list-panes -t "$win" -f "#{&&:$real,#{!=:#{@zen_float},1}}" -F '#{pane_id}'); do
     tmux set -p -t "$p" @zen_float 1
 done
-
-# A lone pane: its seams go with `hidden`, its header with tmux.conf's `@lone`.
-if [ "$(printf '%s\n' "$reals" | grep -c .)" -eq 1 ]; then
-    tmux set -p -t "$reals" pane-active-border-style hidden
-else show_borders; fi
 
 # The carousel is one `select-layout` of the fork's JSON layout ("V":2). The tiling
 # is spacer | active column | spacer; every other column floats (`z`) at the active
