@@ -72,7 +72,12 @@ apply)
         if [ "$(cat "$real/theme.name")" != tinty ] && [ -f "$bg" ]; then
             rm -f "$dir/backgrounds/"*
             cp "$bg" "$dir/backgrounds/"
+            bg="$real/theme/backgrounds/${bg##*/}"
         fi
     fi
-    omarchy-theme-set "$slug" < /dev/null 9>&- ;;
+    omarchy-theme-set "$slug" < /dev/null 9>&-
+    # Omarchy moves on to the next wallpaper when a theme is set again.
+    if [ "$slug" = tinty ] && [ -f "$bg" ] && [ "$(readlink -f "$real/background")" != "$(readlink -f "$bg")" ]; then
+        omarchy-theme-bg-set "$bg" 9>&-
+    fi ;;
 esac

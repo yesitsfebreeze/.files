@@ -13,6 +13,10 @@
 # A preview IS a wezterm-bg apply — wezterm.lua's reload watch repaints every
 # window — so the state the picker opened on is parked in background.orig and
 # Esc re-renders it. An empty .orig means there was no image.
+#
+# On Omarchy `wallpaper-desktop` adds that desktop's wallpapers to the list, as
+# theme/file rows, and a kept image becomes the desktop wallpaper as well. The
+# desktop is not previewed, and `off` leaves it alone.
 
 DIR="$HOME/.local/state/wezterm"
 STATE="$DIR/background.txt"
@@ -25,6 +29,9 @@ tint=${tint:-0}
 
 id="${2:-}"
 id="${id%% (current)}"
+DESK="$HOME/.local/bin/wallpaper-desktop"
+[[ -x "$DESK" ]] || DESK=""
+if [[ -n "$DESK" && "$id" == */* && "$id" != /* && ! -f "$WALL/$id" ]]; then id=$("$DESK" path "$id") || exit 1; fi
 [[ "$id" == off || "$id" == "" || "$id" == /* ]] || id="$WALL/$id"
 show() { if [[ "$1" == off ]]; then wezterm-bg off; else wezterm-bg "$1"; fi; }
 park() { [[ -f "$ORIG" ]] || { [[ -n "$cur" ]] && cat "$STATE" || :; } > "$ORIG"; }
@@ -33,14 +40,17 @@ case "${1:-}" in
 --list)
     [[ -n "$cur" ]] && echo "${cur#"$WALL"/} (current)"
     find "$WALL" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.gif' -o -iname '*.webp' \) \
-        -not -path "$cur" -exec basename {} \; | sort
+        -not -path "$cur" -exec basename {} \; 2>/dev/null | sort
+    [[ -z "$DESK" ]] || "$DESK" list
     [[ -n "$cur" ]] && echo off || echo "off (current)" ;;
 --preview)
     park
     [[ "$id" == "$cur" ]] || show "$id"
     header
     [[ "$id" == off ]] || magick identify -format '\n%f  %wx%h\n' "$id" 2>/dev/null ;;
---apply) rm -f "$ORIG"; [[ "$id" == "$cur" ]] || show "$id" ;;
+--apply)
+    rm -f "$ORIG"; [[ "$id" == "$cur" ]] || show "$id"
+    [[ -z "$DESK" || "$id" == off ]] || "$DESK" set "$id" < /dev/null ;;
 dark|blur|tint)
     park
     case $1 in dark) v=$dark ;; blur) v=$blur ;; tint) v=$tint ;; esac

@@ -61,6 +61,10 @@ The terminal and the desktop always share one theme, whichever side you change:
   theme `tinty` and keeps the wallpaper. Browsers, GTK apps and icons change on
   Enter only. `theme-desktop` does this; F5 t t (dark / light) goes through it.
 
+F5 t w lists Omarchy's wallpapers and yours beside `~/wallpapers`. Enter puts the
+picture behind the terminal and on the desktop (`wallpaper-desktop`); browsing
+changes the terminal only, and `off` leaves the desktop alone.
+
 `omarchy font set` also sets the WezTerm font. Departure Mono becomes
 the system font on the first install only.
 

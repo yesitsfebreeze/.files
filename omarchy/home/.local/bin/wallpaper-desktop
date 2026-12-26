@@ -1,0 +1,28 @@
+#!/bin/bash
+# wallpaper-desktop — the desktop side of wallpaper.sh, which calls it when it
+# exists (Omarchy only). A wallpaper picked for the terminal is the desktop's too.
+#
+#   wallpaper-desktop list         Omarchy's wallpapers and yours, as THEME/FILE
+#   wallpaper-desktop path ROW     the file behind such a row
+#   wallpaper-desktop set FILE     make FILE the desktop wallpaper
+set -u
+export OMARCHY_PATH=${OMARCHY_PATH:-/usr/share/omarchy}
+PATH="$OMARCHY_PATH/bin:$PATH"
+own="$HOME/.config/omarchy"
+case ${1:-} in
+list)
+    # Two rows can name one file: yours in backgrounds/ wins, as in `path`.
+    find -L "$own/backgrounds" "$own/themes" "$OMARCHY_PATH/themes" -type f \
+        \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.gif' -o -iname '*.webp' \) 2>/dev/null \
+        | sed -nE "s#^$own/backgrounds/([^/]+/[^/]+)\$#\\1#p; s#^.*/themes/([^/]+)/backgrounds/([^/]+)\$#\\1/\\2#p" | sort -u ;;
+path)
+    theme=${2%%/*} file=${2#*/}
+    for f in "$own/backgrounds/$theme/$file" "$own/themes/$theme/backgrounds/$file" "$OMARCHY_PATH/themes/$theme/backgrounds/$file"; do
+        [ -f "$f" ] && { printf '%s\n' "$f"; exit 0; }
+    done
+    exit 1 ;;
+set)
+    [ "$(readlink -f "$HOME/.local/state/omarchy/current/background")" = "$(readlink -f "$2")" ] \
+        || omarchy-theme-bg-set "$2" ;;
+*) echo "usage: wallpaper-desktop list | path ROW | set FILE" >&2; exit 1 ;;
+esac
