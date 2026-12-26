@@ -1,13 +1,19 @@
 #!/bin/bash
 # wallpaper-desktop — the desktop side of wallpaper.sh, which calls it when it
-# exists (Omarchy only). A wallpaper picked for the terminal is the desktop's too.
+# exists (Omarchy only). A wallpaper picked for the terminal is the desktop's too,
+# and the other way round.
 #
 #   wallpaper-desktop list         Omarchy's wallpapers and yours, as THEME/FILE
 #   wallpaper-desktop path ROW     the file behind such a row
 #   wallpaper-desktop set FILE     make FILE the desktop wallpaper
+#   wallpaper-desktop follow       give the terminal the desktop's wallpaper, with
+#                                  its own blur, darkness and tint. Run by
+#                                  wallpaper-desktop.path: Omarchy has no hook for
+#                                  this, but every change moves the one link.
 set -u
 export OMARCHY_PATH=${OMARCHY_PATH:-/usr/share/omarchy}
-PATH="$OMARCHY_PATH/bin:$PATH"
+PATH="$HOME/.local/bin:$OMARCHY_PATH/bin:$PATH"
+link="$HOME/.local/state/omarchy/current/background"
 own="$HOME/.config/omarchy"
 case ${1:-} in
 list)
@@ -22,7 +28,28 @@ path)
     done
     exit 1 ;;
 set)
-    [ "$(readlink -f "$HOME/.local/state/omarchy/current/background")" = "$(readlink -f "$2")" ] \
+    [ "$(readlink -f "$link")" = "$(readlink -f "$2")" ] \
         || omarchy-theme-bg-set "$2" ;;
-*) echo "usage: wallpaper-desktop list | path ROW | set FILE" >&2; exit 1 ;;
+follow)
+    dir="$HOME/.local/state/wezterm"; mkdir -p "$dir"
+    # Again until nothing is new: a change made while rendering starts no second run.
+    while img=$(readlink -f "$link") && [ -f "$img" ]; do
+        # By content too: two themes can have a file of the same name, and both
+        # are current/theme/backgrounds/NAME.
+        new="$(cksum < "$img") $img"
+        [ "$new" != "$(cat "$dir/background.desktop" 2>/dev/null)" ] || break
+        printf '%s\n' "$new" > "$dir/background.desktop"
+        src=$(head -1 "$dir/background.txt" 2>/dev/null)
+        # Switched off in F5 t w stays off.
+        [ -z "$src" ] || [ -f "$dir/background" ] || continue
+        # Picked in F5 t w: the terminal has it already.
+        case $img in */current/theme/*) ;; *) [ "$(readlink -f "$src")" != "$img" ] || continue ;; esac
+        # Of a video, the first frame.
+        case ${img,,} in *.mp4|*.m4v|*.mov|*.webm|*.mkv|*.avi)
+            ffmpeg -v error -y -i "$img" -frames:v 1 "$dir/background.frame.png" < /dev/null || continue
+            img="$dir/background.frame.png" ;;
+        esac
+        wezterm-bg "$img"
+    done ;;
+*) echo "usage: wallpaper-desktop list | path ROW | set FILE | follow" >&2; exit 1 ;;
 esac

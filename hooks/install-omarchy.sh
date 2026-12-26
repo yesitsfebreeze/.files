@@ -35,6 +35,15 @@ if ! pgrep -x spotify > /dev/null; then
     done
 fi
 
+# The terminal follows the desktop's wallpaper (wallpaper-desktop follow).
+systemctl --user daemon-reload
+systemctl --user enable --now --quiet wallpaper-desktop.path || warn "the wallpaper watch did not start"
+
+# The dock stays out of sight until the pointer reaches its edge, unless you
+# have chosen a setting for it yourself.
+jq -e '.dock.visibility' "$HOME/.config/omarchy/shell.json" > /dev/null 2>&1 \
+    || omarchy dock visibility hidden > /dev/null || warn "the dock could not be hidden"
+
 # First deploy only: later the theme-set hook keeps the palette in step, and
 # running it here would undo an F5 t s pick on every deploy.
 data="${XDG_DATA_HOME:-$HOME/.local/share}/tinted-theming/tinty"

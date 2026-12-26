@@ -107,6 +107,14 @@ F5 t w lists Omarchy's wallpapers and yours beside `~/wallpapers`. Enter puts th
 picture behind the terminal and on the desktop (`wallpaper-desktop`); browsing
 changes the terminal only, and `off` leaves the desktop alone.
 
+A wallpaper changed in Omarchy goes behind the terminal too, with the terminal's
+own blur, darkness and tint; of a video, its first frame. After `off` the terminal
+stays without one until you pick one in F5 t w. `wallpaper-desktop.path` watches
+for it.
+
+The dock is hidden until the pointer reaches the bottom edge. `omarchy dock
+visibility` changes that (`off` removes it), and a deploy keeps your choice.
+
 `omarchy font set` also sets the WezTerm font. Departure Mono becomes
 the system font on the first install only.
 

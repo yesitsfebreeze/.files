@@ -1,0 +1,9 @@
+[Unit]
+Description=Give the terminal the Omarchy wallpaper
+# One theme change writes this folder many times; the default limit would stop
+# the watch for good.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/wallpaper-desktop follow
