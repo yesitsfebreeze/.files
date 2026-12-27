@@ -13,6 +13,7 @@ Every entry links to where the guide explains it.
 | `F5 f` | Browse files with Yazi in the overlay | terminal | [Find a file, a line, or a directory](../guide/files.md#f5-f) |
 | `F5 l` | Lock the terminal behind your login password | terminal | [Move around windows and panes](../guide/windows.md#f5-l) |
 | `F5 s s` | Search sessions: find a pane by name or content, swap it in | terminal | [Move around windows and panes](../guide/windows.md#f5-s-s) |
+| `F5 0` | See every agent, and go to the one that needs you | terminal | [Move around windows and panes](../guide/windows.md#f5-0) |
 | `F5 w w` | Replace this pane with a fresh shell | terminal | [Move around windows and panes](../guide/windows.md#f5-w-w) |
 | `F5 w b / F5 w f` | Step back and forward through what this pane showed | terminal | [Move around windows and panes](../guide/windows.md#f5-w-b-f5-w-f) |
 | `F5 w h` | Hide this pane | terminal | [Move around windows and panes](../guide/windows.md#f5-w-h) |

@@ -250,6 +250,115 @@ class Config(unittest.TestCase):
         self.client.send('\x1b[15~u0')  # font reset: base64 "reset"
         self.wait(lambda: b'\x1b]1337;SetUserVar=wez=cmVzZXQ=\x07' in self.client.output)
 
+    RULE = '\u2500' * 40 + '\n'
+    PROMPT = RULE + '\u276f \n' + RULE
+    SCREENS = {
+        'idle': 'Esc to cancel, 1. Yes\n\u273b Brewed for 57s \u00b7 done 11:35 AM\n' + PROMPT + '  \u23f5\u23f5 bypass permissions on\n',
+        'working': '\u00b7 Gallivanting\u2026 (53s \u00b7 \u2193 4.6k tokens)\n' + PROMPT + '  \u23f5\u23f5 bypass permissions on \u00b7 esc to interrupt\n',
+        'blocked': RULE + ' Bash command\n Do you want to proceed?\n \u276f 1. Yes\n   2. No\n Esc to cancel \u00b7 Tab to amend\n',
+        'asking': RULE + ' Which one?\n \u276f 1. This\n Enter to select \u00b7 \u2191/\u2193 to navigate \u00b7 Esc to cancel\n',
+    }
+
+    def agents_setup(self):
+        for name in ['tmux-agents', 'tmux-claude-state', 'tmux-slot', 'tv-go', 'modal']:
+            shutil.copy2(SOURCE / '.local/bin' / name, self.bin / name)
+        for name in ['claude', 'codex']:  # tmux names a pane by the program's argv
+            shutil.copy2(shutil.which('cat'), self.bin / name)
+
+    def agent(self, screen, kind='claude', title='task', target='check'):
+        path = self.home / f'screen-{screen}'
+        path.write_text(self.SCREENS.get(screen, screen))
+        pane = self.tmux('new-window', '-d', '-P', '-F', '#{pane_id}', '-t', target + ':',
+                         f'exec {self.bin}/{kind} {path} -')
+        self.tmux('select-pane', '-t', pane, '-T', title)
+        self.wait(lambda: self.tmux('display', '-p', '-t', pane, '#{pane_current_command}') == kind
+                  and (kind == 'codex' or self.tmux('capture-pane', '-p', '-t', pane)))
+        return pane
+
+    def agents(self, origin=''):
+        out = subprocess.run([str(self.bin / 'tmux-agents')], env=dict(self.env, TV_ALL_ORIGIN=origin),
+                             check=True, capture_output=True, text=True, timeout=10).stdout
+        rows = [re.sub(r'\x1b\[[0-9;]*m', '', r).split('\t') for r in out.splitlines()]
+        return [(pane, text.split()[0]) for pane, text in rows]
+
+    def hook(self, pane, state=''):
+        subprocess.run([str(self.bin / 'tmux-claude-state'), *([state] if state else [])],
+                       env=dict(self.env, TMUX_PANE=pane), check=True, timeout=5)
+
+    def test_agents_by_screen_most_urgent_first(self):
+        self.agents_setup()
+        idle, working = self.agent('idle'), self.agent('working')
+        blocked, asking = self.agent('blocked'), self.agent('asking')
+        self.hook(idle, 'waiting')  # the reminder after a finished turn is no question
+        rows = self.agents()
+        self.assertEqual({p: s for p, s in rows}, {idle: 'idle', working: 'working', blocked: 'blocked', asking: 'blocked'})
+        self.assertEqual([s for _, s in rows], ['blocked', 'blocked', 'working', 'idle'])
+        self.assertEqual(self.agents(origin=blocked)[-1], (blocked, 'blocked'))
+
+    def test_agents_codex_by_title(self):
+        self.agents_setup()
+        panes = {self.agent('x', 'codex', t): s for t, s in
+                 [('Action Required', 'blocked'), ('\u280b shard', 'working'), ('shard', 'idle')]}
+        self.assertEqual(dict(self.agents()), panes)
+
+    def test_agents_done_until_looked_at(self):
+        self.agents_setup()
+        pane = self.agent('idle')
+        self.assertEqual(self.agents(), [(pane, 'idle')])
+        self.hook(pane, 'done')
+        self.assertEqual(self.agents(), [(pane, 'done')])
+        self.hook(pane, 'waiting')
+        self.assertEqual(self.agents(), [(pane, 'done')])
+        self.client.pump(1.1)  # stamps are whole seconds
+        self.tmux('set', '-g', 'focus-events', 'on')
+        self.client.send('\x1b[15~' + self.tmux('display', '-p', '-t', pane, '#{window_index}'))
+        self.wait(lambda: self.state('#{pane_id}') == pane)
+        self.wait(lambda: self.agents() == [(pane, 'idle')])
+        # A turn that ends while you watch is seen once you leave by a key.
+        self.client.pump(1.1)
+        self.hook(pane, 'done')
+        self.client.pump(1.1)
+        self.client.send('\x1b[15~5')  # a new window
+        self.wait(lambda: self.state('#{pane_id}') != pane)
+        self.wait(lambda: self.agents() == [(pane, 'idle')])
+        self.hook(pane)
+        self.assertEqual(self.tmux('show', '-pqv', '-t', pane, '@done'), '')
+
+    def test_f5_0_goes_to_the_agent(self):
+        if not shutil.which('fzf'):
+            self.skipTest('needs fzf')
+        self.agents_setup()
+        self.tmux('set-environment', '-g', 'TMUX_TMPDIR', str(self.home))  # modal's own server
+        self.tmux('set-environment', '-g', 'HOME', str(self.home))
+        self.tmux('set-environment', '-g', 'PATH', self.env['PATH'])
+        self.addCleanup(lambda: subprocess.run([str(BINARY), '-L', 'modal', 'kill-server'], capture_output=True,
+                                               env=dict(self.env, TMUX='', TMUX_TMPDIR=str(self.home))))
+        self.agent('working')
+        blocked = self.agent('blocked')
+        self.client.output = b''
+        self.client.send('\x1b[15~0')
+        self.wait(lambda: b'agents>' in self.client.output)
+        self.client.pump(2.5)  # over a live refresh
+        self.client.send('\r')
+        self.wait(lambda: self.state('#{pane_id}') == blocked)
+        # From another session the pane is swapped in.
+        self.tmux('new-session', '-d', '-s', 'other', '/bin/cat')
+        far = self.agent('asking', target='other')
+        subprocess.run([str(self.bin / 'tmux-agents'), 'go', far], check=True, timeout=5,
+                       env=dict(self.env, TV_ALL_ORIGIN=blocked))
+        self.assertEqual(self.state('#{pane_id}'), far)
+
+    def test_inactive_pane_keeps_the_terminal_background(self):
+        self.tmux('split-window', '-d', '-h', '-t', 'check')
+        pane, tty = self.tmux('list-panes', '-t', 'check', '-f', '#{!:#{pane_active}}', '-F', '#{pane_id} #{pane_tty}').split()
+        Path(tty).write_text('\x1b]11;#292828\x1b\\')
+        self.client.pump(.3)
+        self.client.output = b''
+        self.tmux('refresh-client', '-t', self.client.name)
+        self.client.pump(.3)
+        self.assertEqual(self.tmux('display', '-p', '-t', pane, '#{pane_bg}'), 'terminal')
+        self.assertNotRegex(self.client.output, rb'48[;:]2[;:]+41[;:]40[;:]40')
+
     def test_native_pane_count(self):
         self.tmux('new-session', '-d', '-s', 'other', '/bin/cat')
         self.tmux('split-window', '-h', '-t', 'check')

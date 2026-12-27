@@ -267,6 +267,33 @@ Its name is `@name`, asked for in a popup when unset, and `tmux-panes` shows
 it before the title — a title is the program's to rewrite. The session's only
 pane is swapped for a fresh shell instead, since a session cannot be emptied.
 
+### Agents — `F5 0`
+
+`tmux-agents` prints one row per pane whose program is `claude` or `codex`,
+ordered blocked, done, working, idle, and `tv-go act agents` shows them in fzf
+through `modal`. fzf's `every(2)` reloads the rows and the preview; `--track
+--id-nth 1` keeps the cursor on its pane id.
+
+The idea and the screen rules come from herdr (`distribution/agent-detection`,
+Apache-2.0), reduced to what tells the states apart. Claude: a dialog is `Esc to
+cancel` plus a choice below the last horizontal rule; work is `esc to interrupt`
+in the footer or a spinner line ending in `…` within the last 12 lines. Codex:
+`Action Required` or a braille spinner in the pane title. An unknown dialog
+reads `idle`, so `idle` is no proof that nothing waits.
+
+The hook alone was wrong: `Notification` sets `waiting` for a permission dialog
+and again a while after a finished turn (seen 2026-12-26: `waiting` on a pane at
+its empty prompt), and no hook fires when `Esc` stops a turn. `@claude` decides
+only while the transcript view hides the prompt.
+
+`done` is a turn that ended (`@done`, set by the `Stop` hook) after the pane's
+`@used`. `pane-focus-out` stamps `@used` as well as `pane-focus-in`, so a turn
+that ends while you watch counts as seen once you leave. Codex has no such hook
+here, so its finished turns read `idle`.
+
+`Enter` leaves the pane id in `@modal-select`, which `modal` selects after the
+popup closes; a pane of another session is swapped in by `tmux-slot`.
+
 ### Slot history
 
 Every swap into a pane goes through `tmux-slot`, which records it, so
@@ -359,7 +386,7 @@ all fail with `invalid style:` and leave the option at `default`. So the
 inactive foreground is **computed per scheme**: base05 (the foreground)
 blended 15% toward base00 (the background), each channel
 `(c05*85 + c00*15)/100`. `theme.sh` writes it into `colors.conf` as
-`setw -g window-style 'fg=$dim'`, which is the option tmux actually applies
+`setw -g window-style 'fg=$dim,bg=terminal'`, which is the option tmux actually applies
 to an inactive pane. For the scheme shipping today, `base16-caroline`,
 that is `#93665c`.
 
@@ -376,6 +403,10 @@ Two traps, both measured, both of which cost a day:
   is the repair: `terminal` is the emulator's own colour, and it leaves the
   ground alone, so the WezTerm background image shows through (any explicit `bg=`
   paints an opaque ground over every pane).
+- **`window-style` needs `bg=terminal` as well.** A pane that is sent OSC 11
+  keeps that colour as its own ground, and tmux paints it opaque wherever no
+  style overrides it: only the inactive panes went solid (measured 2026-12-26,
+  after Omarchy applied a theme).
 - **Only text that names no colour of its own dims.** A cell with its own
   `fg` keeps it: in every measurement a red or green span in an inactive pane
   stayed exactly `\e[31m`/`\e[32m`. A plain shell prompt recedes fully; a
@@ -1034,11 +1065,11 @@ building the cwd segment. It is why both arms of the SSH test are double-quoted.
 Every pane keeps its top border label visible, a lone pane included ("F5 w z —
 zen mode").
 
-## Claude's state is no longer drawn
+## Claude's state is not drawn in the bar
 
 The bar used to tint the window digit by what Claude was doing in it. The
 digits and the tint are gone; `tmux-claude-state` still records `@claude` per
-pane from Claude Code's hooks, and nothing reads it.
+pane from Claude Code's hooks, and `F5 0` reads it ("Agents").
 
 ## Palette delivery
 

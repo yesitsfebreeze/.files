@@ -127,7 +127,7 @@ setw -g window-status-activity-style 'bg=default,fg=$base0a'
 setw -g mode-style 'bg=$base02,fg=$base05'
 setw -g pane-border-style 'fg=$base01'
 setw -g pane-active-border-style 'fg=$base04'
-setw -g window-style 'fg=$dim'
+setw -g window-style 'fg=$dim,bg=terminal'
 setw -g window-active-style 'fg=terminal,bg=terminal'"
 if [[ -n "$CONF" ]]; then
     [[ -f "$CONF" ]] && IFS= read -r -d '' old < "$CONF"

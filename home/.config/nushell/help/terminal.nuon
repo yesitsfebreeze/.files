@@ -63,6 +63,17 @@
         why: "A pane is a process to reach like an editor buffer, so there is no address to remember: you find it by what it says. The picker is fzf rather than television because television filters only the text it shows and cannot re-run its source per keystroke; every keystroke re-runs `rg` over one capture per pane taken when the picker opened. Last used is the time of the input that focused the pane, stamped by a `pane-focus-in` hook into the pane's `@used` option, which travels with the pane through a swap. `Enter` is `swap-pane`, so nothing is killed, and a hidden session such as `_park` works as a shelf."
     }
     {
+        key: "F5 0"
+        title: "See every agent, and go to the one that needs you"
+        use: "Press `F5 0` and every pane running Claude Code or Codex is listed, the one that needs you first: `blocked` waits for an answer or a permission, `done` finished a turn you have not looked at yet, `working` is busy, `idle` has nothing for you. The pane you are in comes last. The preview is the pane's screen; it and the states are read again every two seconds. `Enter` goes to the pane; one in another session, such as a hidden one, is swapped into the pane you are in. Type to filter, `Escape` closes. `done` is for Claude only: a finished Codex turn shows as `idle`."
+        topic: "terminal"
+        task: "windows"
+        step: 1
+        mode: "terminal"
+        also: ["F5 s s", "F5"]
+        why: "With several agents running, the costly one is the one that sits at a permission dialog unseen. The state is read from the screen because Claude's Notification hook reports a dialog and a finished turn alike."
+    }
+    {
         key: "F5 w w"
         title: "Replace this pane with a fresh shell"
         use: "Press `F5 w w` and a new shell takes this pane's place, in the same directory. What was running here is not closed: it moves to the `_park` session, and `F5 s s` brings it back."

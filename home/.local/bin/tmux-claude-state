@@ -7,7 +7,9 @@
 [ -n "${TMUX_PANE:-}" ] || exit 0
 
 # Only a CHANGE redraws. One tmux call.
-if [ -n "${1:-}" ]; then set="set -p -t $TMUX_PANE @claude $1"; else set="set -pu -t $TMUX_PANE @claude"; fi
+if [ -n "${1:-}" ]; then set="set -p -t $TMUX_PANE @claude $1"; else set="set -pu -t $TMUX_PANE @claude ; set -pu -t $TMUX_PANE @done"; fi
+# When the last turn ended, for F5 0. Two turns can end without a prompt between.
+[ "${1:-}" != done ] || tmux set -p -t "$TMUX_PANE" @done "$(date +%s)" 2> /dev/null
 # TRAP: without the refresh the bar waits for `status-interval`.
 tmux if -F -t "$TMUX_PANE" "#{==:#{@claude},${1:-}}" '' "$set ; refresh-client -S" 2> /dev/null
 exit 0

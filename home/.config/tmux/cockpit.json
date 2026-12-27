@@ -1,4 +1,6 @@
 {
+  "0": {"label": "agents", "icon": "", "popup": "~/.local/bin/tv-go act agents"},
+
   "s": {"label": "search", "icon": ""},
   "sf": {"label": "files", "icon": "", "popup": "~/.local/bin/tv-go act files"},
   "sg": {"label": "grep", "icon": "", "popup": "~/.local/bin/tv-go act text"},

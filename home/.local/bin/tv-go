@@ -45,6 +45,14 @@ panes)
     rm -rf "$snap"
     [ -z "$row" ] || tmux-slot swap "$ORIGIN" "$(printf '%s' "$row" | cut -f1)"
     exit 0 ;;
+# Live: the rows and the preview are read again every 2 s, the cursor stays on its pane.
+agents)
+    row=$(tmux-agents | fzf --with-shell 'sh -c' --ansi --no-sort --track --id-nth 1 --prompt 'agents> ' \
+        --delimiter '\t' --with-nth 2 --bind 'every(2):reload-sync(tmux-agents)+refresh-preview' \
+        --header 'enter go there' \
+        --preview 'tmux capture-pane -p -e -t {1}' --preview-window right,60%,follow)
+    [ -z "$row" ] || tmux-agents go "$(printf '%s' "$row" | cut -f1)"
+    exit 0 ;;
 theme) row=$("$LOOKS" --list | look theme "$LOOKS") ;;
 font)  row=$("$FONT" --list | look font "$FONT") ;;
 # ←/→ nudge darkness, shift-←/→ blur; the header shows both.

@@ -85,6 +85,7 @@ panes, floats other columns), tmux-sys / tmux-panes / tmux-slot /
 tmux-relax / tmux-git (pane header bits; the header shows git state
 because the prompt is gone the moment a full-screen tool takes over),
 tmux-claude-state / tmux-claude-resume (Claude session bits),
+tmux-agents (F5 0: agent panes by urgency, state read from the screen),
 tmux-copy-open-link / tmux-copy-expand / tmux-modify (copy-mode helpers; tmux-modify is the transform half of modify mode — F5 m, hold buffer, `t` types it at the prompt), tv-go
 (channel actions), bounded (spawn with a timeout — used against the
 Keychain and git credential helpers, which can block indefinitely),

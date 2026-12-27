@@ -1,0 +1,69 @@
+#!/bin/sh
+# tmux-agents — F5 0's rows: one per pane running a coding agent, the one that
+# needs you first: blocked, done and not looked at since, working, idle. A row is
+# the pane id, a tab, the shown text.
+#
+#   tmux-agents         the rows
+#   tmux-agents go ID   go to pane ID, or swap it in from another session
+#
+# The SCREEN decides, not the hook: Claude's Notification hook fires for a
+# permission dialog and for a finished turn alike, and no hook fires when Esc
+# stops a turn. The hook's `@claude` counts only while the transcript view hides
+# the prompt. Screen rules after herdr's agent-detection manifests (Apache-2.0).
+# manual → internals/tmux, "Agents".
+set -u
+
+if [ "${1:-}" = go ]; then
+    origin=${TV_ALL_ORIGIN:?tmux-agents: set TV_ALL_ORIGIN}
+    [ "$(tmux display -p -t "$2" '#{session_id}')" = "$(tmux display -p -t "$origin" '#{session_id}')" ] ||
+        exec tmux-slot swap "$origin" "$2"
+    # `modal` selects it once the popup is gone.
+    exec tmux set -g @modal-select "$2"
+fi
+
+# TRAP: `read` folds empty fields when IFS is a tab, so no field may be empty.
+# TRAP: on macOS a Claude pane's command is its version number.
+tmux list-panes -a -F '#{pane_id}	#{pane_current_command}	#{?@claude,#{@claude},-}	#{?@done,#{@done},0}	#{?@used,#{@used},0}	#{b:pane_current_path} · #{session_name}	#{?@name,#{@name},#{pane_title}} ' |
+while IFS='	' read -r id cmd hook done used place title; do
+    case $cmd in
+    claude | [0-9]*.[0-9]*.[0-9]*) kind=claude ;;
+    codex*) kind=codex ;;
+    *) continue ;;
+    esac
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$kind" "$hook" "$done" "$used" "$place" "$title"
+    [ "$kind" = codex ] || tmux capture-pane -p -t "$id" 2>/dev/null | sed 's/^/ /'
+done | awk -F'\t' -v o="${TV_ALL_ORIGIN:-}" -v now="$(date +%s)" '
+    function ago(t,   d) {
+        d = now - t
+        return d < 60 ? d "s" : d < 3600 ? int(d / 60) "m" : d < 86400 ? int(d / 3600) "h" : int(d / 86400) "d"
+    }
+    function claude(   i, k, tail, low) {
+        # The dialog or the footer: what is below the last rule.
+        for (i = n; i > 0 && line[i] !~ /^ *───/; i--) low = tolower(line[i]) "\n" low
+        if (low ~ /esc to cancel/ && low ~ /enter to confirm|enter to select|1\. yes|requests your input/) return "blocked"
+        if (low ~ /showing detailed transcript/) return hook == "working" ? "working" : "idle"
+        for (i = n; i > 0 && k < 12; i--) {
+            k++
+            if (line[i] ~ /^ *(⏸|⏵).*esc to interrupt/) return "working"
+            if (line[i] ~ /^ *(\*|·|✢|✳|✶|✻|✽) +[^ ].*…( +\([0-9]+[smh]| *$)/) return "working"
+        }
+        return "idle"
+    }
+    # Codex says it in its title.
+    function codex() {
+        return title ~ /Action Required/ ? "blocked" : title ~ /(^| )(⠋|⠙|⠹|⠸|⠼|⠴|⠦|⠧|⠇|⠏)( |$)/ ? "working" : "idle"
+    }
+    function flush(   s, t, r) {
+        if (id == "") return
+        s = kind == "codex" ? codex() : claude()
+        t = used
+        if (s == "idle" && fin > used && id != o) { s = "done"; t = fin }
+        r = s == "blocked" ? 1 : s == "done" ? 2 : s == "working" ? 3 : 4
+        sub(/^(✳|⠋|⠙|⠹|⠸|⠼|⠴|⠦|⠧|⠇|⠏) /, "", title); sub(/ +$/, "", title)
+        # The pane it came from last.
+        printf "%d\t%d\t%s\t\033[%sm%-8s\033[0m %s  \033[90m%s · %s%s\033[0m\n", (id == o ? 9 : r), t, id,
+            (r == 1 ? "1;31" : r == 2 ? "32" : r == 3 ? "33" : "90"), s, title, kind, place, (t ? " · " ago(t) : "")
+    }
+    /^%/ { flush(); id = $1; kind = $2; hook = $3; fin = $4 + 0; used = $5 + 0; place = $6; title = $7; n = 0; next }
+    /[^ ]/ { line[++n] = $0 }
+    END { flush() }' | sort -t '	' -k1,1n -k2,2nr | cut -f3-

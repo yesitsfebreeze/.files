@@ -48,6 +48,20 @@ Press `F5 s s` and every pane is listed, one row each: its name (title or progra
 
 See also: [`F5`](./windows.md#f5) · [`F5 <arrow>`](./windows.md#f5-arrow)
 
+## `F5 0`
+
+**See every agent, and go to the one that needs you**
+
+*terminal*
+
+Press `F5 0` and every pane running Claude Code or Codex is listed, the one that needs you first: `blocked` waits for an answer or a permission, `done` finished a turn you have not looked at yet, `working` is busy, `idle` has nothing for you. The pane you are in comes last. The preview is the pane's screen; it and the states are read again every two seconds. `Enter` goes to the pane; one in another session, such as a hidden one, is swapped into the pane you are in. Type to filter, `Escape` closes. `done` is for Claude only: a finished Codex turn shows as `idle`.
+
+> **Why it is this way**
+>
+> With several agents running, the costly one is the one that sits at a permission dialog unseen. The state is read from the screen because Claude's Notification hook reports a dialog and a finished turn alike.
+
+See also: [`F5 s s`](./windows.md#f5-s-s) · [`F5`](./windows.md#f5)
+
 ## `F5 w w`
 
 **Replace this pane with a fresh shell**
