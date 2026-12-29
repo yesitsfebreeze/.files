@@ -37,7 +37,7 @@ def _prompt_dir [] {
             [($root | path basename) ...($rel | split row "/")]
         }
     } else {
-        ($env.PWD | str replace $nu.home-dir "~" | split row "/")
+        ($env.PWD | str replace $nu.home-dir "~" | str replace -a "\\" "/" | split row "/")
     } | where {|c| ($c | is-not-empty) and ($c != "/") })
     let core = ($core | each {|c| $P_DIR_SUBS | get --optional $c | default $c })
     if ($core | length) > 3 {
@@ -102,6 +102,8 @@ def _prompt_uptime [] {
     let boot = (try {
         if $nu.os-info.name == "macos" {
             ^sysctl -n kern.boottime | split row " " | get 3 | str trim --char "," | into int
+        } else if $nu.os-info.name == "windows" {
+            (((date now) - (sys host | get uptime)) | into int) / 1_000_000_000 | math floor
         } else {
             # TRAP: kern.boottime (seconds) is macOS only; Linux has /proc/uptime.
             let now_s = ((date now | into int) / 1_000_000_000 | math floor)
@@ -150,7 +152,7 @@ $env.PROMPT_MULTILINE_INDICATOR = "\e[90m∅\e[0m "
 
 # Arm the first-render flag; sweep those of shells that died before a prompt.
 if $nu.is-interactive {
-    let d = ((_state_dir) | into string)
+    let d = ((_state_dir) | into string | str replace -a "\\" "/")
     let stale = (glob $"($d)/first-*.txt" | where {|f| $f != (_prompt_first)})
     if ($stale | is-not-empty) { rm -p ...$stale }
     "1" | save -f --raw (_prompt_first)

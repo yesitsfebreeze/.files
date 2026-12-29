@@ -143,7 +143,7 @@ def ll [path: string = "."] { ls -l $path }
 def la [path: string = "."] { ls -a $path }
 
 # ── FUNNEL ──
-source ~/.config/nushell/dirstack.nu
+source dirstack.nu
 
 # Every navigation lands here: cd, zoxide, pickers, the bare-word fallback.
 # A blank key confirms creating a missing dir; any other aborts.
@@ -239,16 +239,16 @@ source ~/.cache/nushell/init/television.nu
 # ── MODULES ──
 # TRAP: recents.nu before zoxide.nu and finder.nu (they call _recents_add),
 # quicklist.nu after finder.nu.
-source ~/.config/nushell/pass.nu
-source ~/.config/nushell/claude.nu
-source ~/.config/nushell/recents.nu
-source ~/.config/nushell/zoxide.nu
-source ~/.config/nushell/history.nu
-source ~/.config/nushell/capsule.nu
-source ~/.config/nushell/finder.nu
-source ~/.config/nushell/quicklist.nu
-source ~/.config/nushell/gitseg.nu
-source ~/.config/nushell/prompt.nu
+source pass.nu
+source claude.nu
+source recents.nu
+source zoxide.nu
+source history.nu
+source capsule.nu
+source finder.nu
+source quicklist.nu
+source gitseg.nu
+source prompt.nu
 
 # ── PROMPT ──
 # TRAP: the last module: it calls gitseg's defs, which exist only once sourced.
@@ -257,7 +257,7 @@ source ~/.config/nushell/prompt.nu
 # `core-help` precedes the shadow.
 use std/help
 alias core-help = help
-source ~/.config/nushell/help.nu
+source help.nu
 
 # ── THEME ──
 # `theme` picks with a live preview, `theme toggle` is F5 t t.
