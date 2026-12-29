@@ -44,6 +44,13 @@ systemctl --user enable --now --quiet wallpaper-desktop.path || warn "the wallpa
 jq -e '.dock.visibility' "$HOME/.config/omarchy/shell.json" > /dev/null 2>&1 \
     || omarchy dock visibility hidden > /dev/null || warn "the dock could not be hidden"
 
+# The sphere, a plugin of ours, has to be switched on once; a later choice is yours.
+state="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"; mkdir -p "$state"
+if [ ! -e "$state/sphere.on" ]; then
+    omarchy-shell -q shell rescanPlugins
+    omarchy plugin enable shard.sphere > /dev/null && omarchy bar put shard.sphere --section centerEnd --index 0 > /dev/null && : > "$state/sphere.on" || warn "the sphere could not be switched on"
+fi
+
 # First deploy only: later the theme-set hook keeps the palette in step, and
 # running it here would undo an F5 t s pick on every deploy.
 data="${XDG_DATA_HOME:-$HOME/.local/share}/tinted-theming/tinty"

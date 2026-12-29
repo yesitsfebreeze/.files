@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "shard.sphere",
+  "name": "Sphere",
+  "version": "1.0.0",
+  "author": "shard",
+  "description": "A dot on the bar that opens a chat to type or talk to: this machine's root Shard session.",
+  "kinds": [
+    "service",
+    "bar-widget"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "service": "Service.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Sphere",
+    "description": "Opens the chat with this machine's root Shard session",
+    "category": "Tools",
+    "allowMultiple": false
+  }
+}

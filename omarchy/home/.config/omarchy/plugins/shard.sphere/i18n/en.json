@@ -1,0 +1,13 @@
+{
+  "listening": "Listening. Type or talk",
+  "muted": "Microphone off. Type",
+  "hearing": "Hearing you",
+  "transcribing": "Writing it down",
+  "empty": "Ask or tell your PC something",
+  "working": "Working",
+  "asks": "May I do this?",
+  "allow": "Allow  (Ctrl+Enter)",
+  "refuse": "Refuse  (Ctrl+Backspace)",
+  "stops": "Ctrl+C stops it",
+  "keys": "Enter sends · Esc closes · Ctrl+N new chat · Ctrl+M microphone"
+}

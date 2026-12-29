@@ -109,6 +109,27 @@ hl.config({ input = { touchpad = { tap_to_click = false } } })
 -- The Shard menu: agents on a chosen machine, status, start and stop.
 o.bind("SUPER + H", "Shard", "omarchy-menu toggle shard")
 
+-- The sphere: Alt and Super tapped together open the chat, and tapped again send
+-- and close it. Held, they record a spoken command, sent on letting go. With a
+-- third key it was another shortcut, and nothing is sent. The keys are matched
+-- without their modifiers, which change between a modifier's press and release.
+local both, alone = false, false
+local function sphere(method) hl.exec_cmd("omarchy-shell -q sphere " .. method) end
+for key, other in pairs({ Super_L = "Alt_L", Alt_L = "Super_L" }) do
+  o.bind(key, "Alt + Super: tap to chat, hold to talk", function()
+    if both or not hl.is_key_down(other) then return end
+    both, alone = true, false
+    sphere("press")
+  end, { ignore_mods = true, non_consuming = true, transparent = true })
+  -- Hyprland skips this one when another key was used in between, and not the next.
+  o.bind(key, nil, function() alone = true end, { release = true, ignore_mods = true, non_consuming = true })
+  o.bind(key, nil, function()
+    if not both then return end
+    both = false
+    sphere(alone and "release" or "abort")
+  end, { release = true, ignore_mods = true, non_consuming = true, transparent = true })
+end
+
 -- Windows: no border, slightly round corners, and the smallest gaps that make a
 -- tiled terminal a whole number of cells, so no strip is left inside it.
 -- For 1920x1080 at scale 1, the 26 px bar and a 9x18 cell (Departure Mono 10.5):

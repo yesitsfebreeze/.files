@@ -76,6 +76,28 @@ On the hub this laptop (`omarchy`) offers two projects:
 Hooks: `post-boot` reports when Shard is not ready, `post-update` checks what
 .files relies on. Neither repairs or starts anything.
 
+## The sphere
+
+The dot beside the time on the bar is a chat with this laptop. **Hold Alt+Super** and say a command;
+letting go sends it, and what was understood and then the answer show above the bar. **Tap Alt+Super**, or
+click the dot, to open the chat with the microphone on: type or talk. Tapped again it sends and closes,
+Enter sends and stays open, Escape closes without sending, Ctrl+N starts over, Ctrl+M turns the
+microphone off and on. The dot grows with your voice and pulses while it works. Together with a third key,
+Alt+Super stays the shortcut it was.
+
+Behind it is this laptop's root Shard session: Claude Code started in `~/.shard`, with your own
+settings, skills, hooks, Shard and tmux. It reads, runs and changes things like any session of yours.
+Ordinary work runs by itself; risky steps are judged first, and one that needs your yes shows
+up in the chat: Ctrl+Enter allows it, Ctrl+Backspace refuses. Ctrl+C stops what it is doing. It
+keeps one conversation, also over a restart; `cd ~/.shard && claude --resume` continues it in a terminal.
+Three minutes after the last use its processes end, unless it is still working.
+
+It is an Omarchy shell plugin (`home/.config/omarchy/plugins/shard.sphere`). Superwhisper writes down
+what you say, in the mode it is set to; the microphone is on only while the chat is open or the keys are held. The desktop's
+actions come from Shard's `desktop` project, so an action added there is there at the next start. They run
+through the main hub, so the background shows them, or through this laptop's own hub when the
+main one is away. `SPHERE_MODEL` picks another model. Turn it off with `omarchy plugin disable shard.sphere`.
+
 ## Joining the Shard hub
 
 The installer runs this machine's own hub as the user service `shard` and adds
