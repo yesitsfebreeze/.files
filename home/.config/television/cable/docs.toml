@@ -10,7 +10,7 @@ requirements = ["rg", "bat", "nu"]
 # `nu -c`: `~` is not expanded inside the quotes the preview needs. `cd` first,
 # for short paths. `-n` loads no config (fast).
 [source]
-command = "nu -n -c 'cd $nu.home-dir; rg . .config/nushell/help/manual dev/dotfiles/docs/llms dev/dotfiles/LLMs.txt --no-heading --line-number --color=always --colors \"match:fg:white\" --colors \"path:fg:blue\"'"
+command = "nu -n -c 'let d = ($env.DOTFILES? | default ($nu.home-dir | path join dev dotfiles) | path expand | path relative-to $nu.home-dir); cd $nu.home-dir; rg . .config/nushell/help/manual ($d | path join docs llms) ($d | path join LLMs.txt) --path-separator / --no-heading --line-number --color=always --colors \"match:fg:white\" --colors \"path:fg:blue\"'"
 ansi = true
 # The caller has another cwd: re-absolutise with `~/`, which `path expand` resolves.
 output = "~/{strip_ansi|split:\\::..2}"

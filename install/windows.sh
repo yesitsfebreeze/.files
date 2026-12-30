@@ -25,6 +25,9 @@ cp "$src"/.config/tinted-theming/tinty/{theme.sh,themes.txt} ~/.config/tinted-th
 mkdir -p ~/.config/nushell
 cp -n "$src"/.config/nushell/{dirstack,recents}.nu ~/.config/nushell/ || :
 cp -r "$src/.config/nushell/help" ~/.config/nushell/
+# ripgrep does not expand ~: a config copied from another machine names that home.
+[ ! -f ~/.config/ripgrep/config ] ||
+    sed -i "s|^--ignore-file=.*/\.config/fd/ignore|--ignore-file=$(cygpath -m ~)/.config/fd/ignore|" ~/.config/ripgrep/config
 say "deployed the scripts"
 
 clone() { [ -d "$2" ] || git clone --quiet --depth 1 -c core.autocrlf=false "https://github.com/$1" "$2"; }

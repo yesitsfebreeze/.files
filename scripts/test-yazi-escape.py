@@ -11,12 +11,12 @@ import tomllib
 
 repo = Path(__file__).resolve().parents[1]
 config = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else repo / "home/.config/yazi"
-keymap = tomllib.loads((config / "keymap.toml").read_text())
+keymap = tomllib.loads((config / "keymap.toml").read_text(encoding="utf-8"))
 binding = next(row for row in keymap["mgr"]["prepend_keymap"] if row["on"] == "<Esc>")
 assert binding["run"] == "plugin escape-or-quit", binding
 assert all(not any(row["on"] == "<Esc>" for row in layer.get("prepend_keymap", []))
            for name, layer in keymap.items() if name != "mgr")
-for tool in ("tmux", "yazi", "nvim", "lua"):
+for tool in ("tmux", "yazi", "nvim"):
     if not shutil.which(tool):
         raise SystemExit(f"Missing required test tool: {tool}")
 
@@ -44,11 +44,13 @@ for _, state in ipairs({ "idle", "find", "visual", "filter", "selected", "search
     assert(action == expected, state .. ": " .. tostring(action))
 end
 '''
-subprocess.run(["lua", "-", str(config / "plugins/escape-or-quit.yazi/main.lua")],
+# Neovim brings its own Lua.
+subprocess.run(["nvim", "-l", "-", str(config / "plugins/escape-or-quit.yazi/main.lua")],
                input=unit, text=True, check=True)
 print("PASS Escape state decisions and manager-only binding", flush=True)
 
-with tempfile.TemporaryDirectory(prefix="ye-", dir="/tmp") as temporary:
+with tempfile.TemporaryDirectory(prefix="ye-", dir=None if os.name == "nt" else "/tmp",
+                                 ignore_cleanup_errors=os.name == "nt") as temporary:
     root = Path(temporary)
     work = root / "work"
     work.mkdir()
@@ -58,7 +60,8 @@ with tempfile.TemporaryDirectory(prefix="ye-", dir="/tmp") as temporary:
     test_config = root / "yazi"
     shutil.copytree(config, test_config)
     with (test_config / "keymap.toml").open("a") as stream:
-        stream.write('\n[[mgr.prepend_keymap]]\non = "<F10>"\nrun = "shell \'sleep 5\'"\n')
+        wait = "ping -n 6 127.0.0.1" if os.name == "nt" else "sleep 5"  # Yazi's shell is cmd there
+        stream.write(f'\n[[mgr.prepend_keymap]]\non = "<F10>"\nrun = "shell \'{wait}\'"\n')
     env = os.environ.copy()
     for key in ("TMUX", "TMUX_PANE", "YAZI_ID", "YAZI_LEVEL"):
         env.pop(key, None)
@@ -68,7 +71,7 @@ with tempfile.TemporaryDirectory(prefix="ye-", dir="/tmp") as temporary:
     tmux = [shutil.which("tmux"), "-L", "test", "-f", "/dev/null"]
 
     def call(*args, check=True):
-        result = subprocess.run([*tmux, *args], env=env, capture_output=True, text=True, timeout=10)
+        result = subprocess.run([*tmux, *args], env=env, capture_output=True, encoding="utf-8", timeout=10)
         if check and result.returncode:
             raise AssertionError(f"tmux {args}: {result.stderr}")
         return result
@@ -96,6 +99,9 @@ with tempfile.TemporaryDirectory(prefix="ye-", dir="/tmp") as temporary:
 
     def terminal_reply():
         # Detached tmux has no terminal to answer DA1; avoid Yazi's five-second probe wait.
+        # On Windows Yazi does not wait, and the stray reply would block its keys as long.
+        if os.name == "nt":
+            return
         call("send-keys", "-t", "check", "-l", "\x1b[?1;2c")
         time.sleep(0.1)
 
@@ -177,7 +183,7 @@ with tempfile.TemporaryDirectory(prefix="ye-", dir="/tmp") as temporary:
         assert alive() and "edited original text" in screen(), "Editor Escape closed the session"
         literal(":wq")
         key("Enter")
-        until(lambda: str(work) in screen() and " NOR " in screen(), "Neovim did not return to Yazi")
+        until(lambda: root.name in screen() and " NOR " in screen(), "Neovim did not return to Yazi")
         until(border, "Yazi border did not return after closing Neovim")
         terminal_reply()
         assert sample.read_text() == "edited original text\n"

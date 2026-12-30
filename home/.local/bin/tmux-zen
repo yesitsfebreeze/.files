@@ -41,11 +41,17 @@ win=$(tmux display -p -t "$t" '#{window_id} #{pid}') || exit 0
 server=${win#* } win=${win% *}
 
 # One run at a time: a split fires the hook several times, and this run's own
-# layout fires it again. A later run waits up to ten seconds, as it may have seen
-# the newest layout; a dead owner's lock is taken over.
+# layout fires it again. One later run waits up to ten seconds, as it may have seen
+# the newest layout; the rest leave, as the waiting one reads the state after them.
+# A dead owner's lock is taken over.
 lock=${TMPDIR:-/tmp}/tmux-zen.$server.${win#@}
-n=0
+n=0 waiting=''
 until mkdir "$lock" 2>/dev/null; do
+    if [ -z "$waiting" ]; then
+        mkdir "$lock.next" 2>/dev/null || exit 0
+        waiting=1
+        trap 'rmdir "$lock.next"' EXIT
+    fi
     owner=$(cat "$lock/pid" 2>/dev/null)
     if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then rm -rf "$lock"; continue; fi
     n=$((n + 1)); [ $n -lt 200 ] || exit 0
@@ -53,6 +59,7 @@ until mkdir "$lock" 2>/dev/null; do
 done
 echo $$ > "$lock/pid"
 trap 'rm -rf "$lock"' EXIT
+[ -z "$waiting" ] || rmdir "$lock.next"
 
 # All state in one call and every write batched: a process costs 20 ms on Windows.
 state=$(tmux display -p -t "$win" '#{@zen}|#{window_zoomed_flag}|#{@zen-width}|#{pane-border-type}' \; \
