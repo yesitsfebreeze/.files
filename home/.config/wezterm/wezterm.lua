@@ -242,6 +242,17 @@ config.animation_fps = 60
 config.enable_kitty_keyboard = false
 config.disable_default_key_bindings = true
 
+local paste = act.PasteFrom("Clipboard")
+if is_native then
+	local probe = home .. "/.local/bin/clipboard-image.exe"
+	local text_paste = paste
+	paste = wezterm.action_callback(function(window, pane)
+		-- Claude and Codex read images themselves when they receive Ctrl+V.
+		local image = wezterm.run_child_process({ probe })
+		window:perform_action(image and act.SendKey({ key = "v", mods = "CTRL" }) or text_paste, pane)
+	end)
+end
+
 config.keys = {
 	{ key = "=", mods = "SUPER", action = act.IncreaseFontSize },
 	{ key = "-", mods = "SUPER", action = act.DecreaseFontSize },
@@ -254,7 +265,7 @@ config.keys = {
 	-- tmux.conf maps this to its previous and next window.
 	{ key = "LeftArrow", mods = "SUPER", action = act.SendKey({ key = "LeftArrow", mods = "CTRL|ALT|SHIFT" }) },
 	{ key = "RightArrow", mods = "SUPER", action = act.SendKey({ key = "RightArrow", mods = "CTRL|ALT|SHIFT" }) },
-	{ key = "v", mods = "CTRL", action = act.PasteFrom("Clipboard") },
+	{ key = "v", mods = "CTRL", action = paste },
 	-- tmux's copy mode handles Ctrl+C.
 	{ key = "c", mods = "CTRL", action = act.SendKey({ key = "c", mods = "CTRL" }) },
 }

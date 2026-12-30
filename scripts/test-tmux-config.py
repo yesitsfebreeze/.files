@@ -31,7 +31,8 @@ BASH, SH = (str(UNIX / f'{name}.exe') if WINDOWS else f'/bin/{name}' for name in
 TMP = None if WINDOWS else '/tmp'
 if WINDOWS:
     os.environ.pop('COMSPEC', None)
-    os.environ.update(ComSpec=SH, MSYS2_ARG_CONV_EXCL='/dev/con', MSYS='winsymlinks:nativestrict')
+    # The first /bin/cat runs before tmux.conf sets default-shell. Nu can't launch it.
+    os.environ.update(ComSpec=SH, SHELL=SH, MSYS2_ARG_CONV_EXCL='/dev/con', MSYS='winsymlinks:nativestrict')
 
 
 def posix(path):
@@ -255,6 +256,10 @@ class Config(unittest.TestCase):
             self.client.send('\x1b[15~' + key)
             self.client.pump(.1)
             self.wait(lambda: self.state('#{pane_index} #{client_key_table}') == pane + ' root')
+
+    def test_clipboard_sink(self):
+        self.assertEqual(self.tmux('show', '-sv', 'set-clipboard'), 'external' if WINDOWS else 'off')
+        self.assertEqual(self.tmux('show', '-gv', '@copy-pipe'), '' if WINDOWS else 'pbcopy')
 
     def test_reload_and_bad_json(self):
         for _ in range(2):

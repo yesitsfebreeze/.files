@@ -16,6 +16,8 @@ for f in "$src"/.local/bin/*; do
     case $f in *.cmd) ;; *) cp "$f" ~/.local/bin/ ;; esac
 done
 cp "$src"/.config/shell/*.sh ~/.config/shell/
+clang -Os -fuse-ld=lld -nostdlib "$repo/install/clipboard-image.c" \
+    -Wl,/entry:entry,/subsystem:console -luser32 -lkernel32 -o ~/.local/bin/clipboard-image.exe
 cp "$src"/.config/wezterm/* ~/.config/wezterm/
 cp "$src"/.config/tinted-theming/tinty/{theme.sh,themes.txt} ~/.config/tinted-theming/tinty/
 [ -e ~/.config/tmux ] || ln -s "$src/.config/tmux" ~/.config/tmux
@@ -75,6 +77,22 @@ JSON
 jq() { command jq "$@" | tr -d '\r'; }
 export -f jq
 bash "$repo/hooks/install-claude-hooks.sh"
+# Native Claude defaults to Alt+V. Keep any explicit Ctrl+V override.
+keys=~/.claude/keybindings.json
+if [ ! -e "$keys" ]; then
+    mkdir -p ~/.claude
+    cp "$repo/install/claude-keybindings.json" "$keys"
+else
+    tmp=$(mktemp "$keys.XXXXXX")
+    trap 'rm -f "$tmp"' EXIT
+    jq -e --slurpfile defaults "$repo/install/claude-keybindings.json" '
+        if any(.bindings[]?; .context == "Chat") then
+            (.bindings[] | select(.context == "Chat") | .bindings) |= ($defaults[0].bindings[0].bindings + .)
+        else .bindings += $defaults[0].bindings end
+    ' "$keys" > "$tmp"
+    mv "$tmp" "$keys"
+    trap - EXIT
+fi
 say "done: open WezTerm, or the 'Nu + tmux cockpit' profile in Windows Terminal"
 for t in jq fzf tv rg fd bat nvim lazygit yazi zoxide python3 clang; do
     command -v $t > /dev/null || say "missing on PATH: $t"

@@ -2,6 +2,14 @@
 
 Last updated: 2026-09-29
 
+## Native Windows clipboard
+
+tmux sends selections to WezTerm over OSC 52 without spawning Git Bash.
+install/windows.sh builds clipboard-image.exe with Clang, LLD and the Windows SDK.
+WezTerm checks clipboard formats on Ctrl+V. Images pass the key to the active
+app (Claude Code or Codex), and text follows normal terminal paste.
+Ctrl+Shift+V always pastes text. The installer preserves custom Claude bindings.
+
 ## The order contract
 
 dotfiles.sh --install on a fresh clone: Homebrew -> brew bundle (Brewfile) ->
