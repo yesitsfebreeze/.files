@@ -7,20 +7,35 @@ TMUX_TEST_HOME=/path/to/home additionally tests deployed files.
 import json
 import os
 from pathlib import Path
-import pty
 import re
 import select
 import shutil
 import subprocess
 import tempfile
-import termios
 import time
-import tty
 import unittest
+
+WINDOWS = os.name == 'nt'
+if not WINDOWS:
+    import pty
+    import termios
+    import tty
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = Path(os.environ.get('TMUX_TEST_HOME', ROOT / 'home'))
 BINARY = Path(os.environ.get('TMUX_TEST_BIN', shutil.which('tmux'))).resolve()
+# Git's shell runs the scripts on Windows, as tmux-windows.cmd sets it up.
+UNIX = next(d / 'usr/bin' for d in Path(shutil.which('git')).resolve().parents if (d / 'usr/bin/sh.exe').exists()) \
+    if WINDOWS else Path('/bin')
+BASH, SH = (str(UNIX / f'{name}.exe') if WINDOWS else f'/bin/{name}' for name in ('bash', 'sh'))
+TMP = None if WINDOWS else '/tmp'
+if WINDOWS:
+    os.environ.pop('COMSPEC', None)
+    os.environ.update(ComSpec=SH, MSYS2_ARG_CONV_EXCL='/dev/con', MSYS='winsymlinks:nativestrict')
+
+
+def posix(path):
+    return Path(path).as_posix()
 
 
 class Client:
@@ -57,49 +72,94 @@ class Client:
             self.process.wait(timeout=1)
 
 
+class WindowsClient:
+    """No pty there: the client runs in a pane of a second tmux, which types for it."""
+    def __init__(self, command, env):
+        self.file = Path(env['HOME']) / f'client-{time.monotonic_ns()}'
+        self.outer = [str(BINARY), '-S', posix(self.file) + '.sock']
+        self.env, self.seen = env, 0
+        known = self.names(command)
+        self.run('-f', '/dev/null', 'new-session', '-d', '-x', '120', '-y', '30', 'cat')
+        self.run('set', '-g', 'status', 'off', ';', 'set', '-g', 'remain-on-exit', 'on',
+                 ';', 'pipe-pane', '-O', f"cat > '{posix(self.file)}'")
+        self.run('respawn-pane', '-k', ' '.join(f"'{posix(c)}'" for c in command))
+        end = time.monotonic() + 10
+        while not (new := self.names(command) - known):
+            if time.monotonic() > end:
+                raise AssertionError('no client: ' + self.run('capture-pane', '-p'))
+            time.sleep(.05)
+        self.name = new.pop()
+        self.output = b""
+        self.pump(.3)
+
+    def names(self, command):
+        return set(subprocess.run(command[:3] + ['list-clients', '-F', '#{client_name}'], env=self.env,
+                                  capture_output=True, encoding='utf-8').stdout.split())
+
+    def run(self, *args):
+        return subprocess.run(self.outer + list(args), env=self.env, capture_output=True,
+                              encoding='utf-8', timeout=10).stdout
+
+    def send(self, text):
+        self.run('send-keys', '-H', *(f'{b:02x}' for b in text.encode()))
+
+    def pump(self, duration=.02):
+        time.sleep(duration)
+        if self.file.exists():
+            data = self.file.read_bytes()
+            self.output += data[self.seen:]
+            self.seen = len(data)
+
+    def close(self):
+        self.run('kill-server')
+
+
 class Config(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix='tmux-config-', dir='/tmp')
+        self.tmp = tempfile.TemporaryDirectory(prefix='tmux-config-', dir=TMP, ignore_cleanup_errors=WINDOWS)
         self.addCleanup(self.tmp.cleanup)
         self.home = Path(self.tmp.name)
         self.bin = self.home / '.local/bin'
         self.bin.mkdir(parents=True)
-        (self.bin / 'tmux').symlink_to(BINARY)
-        for name in ['cockpit', 'tmux-zen', 'tmux-copy-open-link']:
+        if not WINDOWS:
+            (self.bin / 'tmux').symlink_to(BINARY)
+        for name in ['cockpit', 'tmux-zen', 'tmux-copy-open-link', *(['tmux-paint'] if WINDOWS else [])]:
             shutil.copy2(SOURCE / '.local/bin' / name, self.bin / name)
         self.conf = self.home / '.config/tmux'
         shutil.copytree(SOURCE / '.config/tmux', self.conf)
         shutil.copytree(SOURCE / '.config/shell', self.conf.parent / 'shell')
         theme = self.home / '.config/tinted-theming/tinty/theme.sh'
         theme.parent.mkdir(parents=True)
-        theme.write_text('#!/bin/sh\nexit 0\n')
+        theme.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8', newline='\n')
         theme.chmod(0o755)
-        self.env = dict(os.environ, HOME=str(self.home), XDG_CONFIG_HOME=str(self.home / '.config'),
-                        XDG_CACHE_HOME=str(self.home / '.cache'), XDG_DATA_HOME=str(self.home / '.data'),
-                        TMUX=str(self.home / 'socket') + ',0,0', TERM='xterm-256color',
-                        PATH=str(self.bin) + ':/opt/homebrew/bin:/usr/bin:/bin')
-        self.cmd = [str(BINARY), '-S', str(self.home / 'socket')]
+        path = [str(self.bin), str(BINARY.parent), str(UNIX), os.environ['PATH']] if WINDOWS else \
+            [str(self.bin), '/opt/homebrew/bin', '/usr/bin', '/bin']
+        self.env = dict(os.environ, HOME=posix(self.home), XDG_CONFIG_HOME=posix(self.home / '.config'),
+                        XDG_CACHE_HOME=posix(self.home / '.cache'), XDG_DATA_HOME=posix(self.home / '.data'),
+                        TMUX=posix(self.home / 'socket') + ',0,0', TERM='xterm-256color',
+                        PATH=os.pathsep.join(path))
+        self.cmd = [str(BINARY), '-S', posix(self.home / 'socket')]
         self.tmux('-f', '/dev/null', 'new-session', '-d', '-s', 'check', '/bin/cat')
         self.addCleanup(lambda: subprocess.run(self.cmd + ['kill-server'], capture_output=True))
         self.tmux('source-file', str(self.conf / 'tmux.conf'))
-        self.tmux('set', '-g', 'default-shell', '/bin/sh', ';', 'set', '-g', 'default-command', '/bin/cat',
+        self.tmux('set', '-g', 'default-shell', posix(SH), ';', 'set', '-g', 'default-command', '/bin/cat',
                   ';', 'set', '-g', 'status-left', '#{E:@mode} #{E:@hint}',
                   ';', 'set', '-gw', 'pane-border-format', '')
         self.client = self.attach()
 
     def attach(self):
-        c = Client(self.cmd + ['attach', '-t', 'check'], dict(self.env, TMUX=''))
+        c = (WindowsClient if WINDOWS else Client)(self.cmd + ['attach', '-t', 'check'], dict(self.env, TMUX=''))
         self.addCleanup(c.close)
         return c
 
     def tmux(self, *args):
-        result = subprocess.run(self.cmd + list(args), env=self.env, capture_output=True, text=True, timeout=10)
+        result = subprocess.run(self.cmd + list(args), env=self.env, capture_output=True, encoding='utf-8', timeout=10)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return result.stdout.strip()
 
     def run_script(self, name, *args, check=True):
-        return subprocess.run(['/bin/bash', str(self.bin / name), *args], env=self.env,
-                              check=check, capture_output=True, text=True, timeout=10)
+        return subprocess.run([BASH, posix(self.bin / name), *args], env=self.env,
+                              check=check, capture_output=True, encoding='utf-8', timeout=10)
 
     def state(self, fmt, client=None):
         return self.tmux('display', '-p', '-c', (client or self.client).name, '-t', 'check', fmt)
@@ -201,15 +261,15 @@ class Config(unittest.TestCase):
             self.tmux('source-file', str(self.conf / 'tmux.conf'))
         self.assertEqual(self.tmux('show', '-gv', 'update-environment').splitlines().count('XDG_CONFIG_HOME'), 1)
         keys = self.tmux('list-keys', '-T', 'cockpit')
-        (self.conf / 'cockpit.json').write_text('{bad json')
+        (self.conf / 'cockpit.json').write_text('{bad json', encoding='utf-8', newline='\n')
         self.assertNotEqual(self.run_script('cockpit', 'gen', check=False).returncode, 0)
         self.assertEqual(self.tmux('list-keys', '-T', 'cockpit'), keys)
 
     def test_shell_action_is_literal_and_open_entrypoint(self):
         path = self.conf / 'cockpit.json'
-        menu = json.loads(path.read_text())
+        menu = json.loads(path.read_text(encoding='utf-8'))
         menu['a'] = {'label': 'test', 'shell': 'literal $HOME `date` "quote" 90% ; text'}
-        path.write_text(json.dumps(menu))
+        path.write_text(json.dumps(menu), encoding='utf-8', newline='\n')
         self.run_script('cockpit', 'gen')
         self.run_script('cockpit', '--open')
         self.client.send('a')
@@ -237,14 +297,14 @@ class Config(unittest.TestCase):
     def test_popup_and_wezterm_actions(self):
         # The launcher receives the invoking client, pane, cwd and command.
         modal = self.bin / 'modal'
-        modal.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$HOME/modal-args"\n')
+        modal.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$HOME/modal-args"\n', encoding='utf-8', newline='\n')
         modal.chmod(0o755)
         pane = self.state('#{pane_id}')
         cwd = self.state('#{E:@cwd}')
         self.client.send('\x1b[15~gl')
         out = self.home / 'modal-args'
         self.wait(lambda: out.exists())
-        self.assertEqual(out.read_text().splitlines(), [self.client.name, pane, cwd, 'lazygit', 'border'])
+        self.assertEqual(out.read_text(encoding='utf-8').splitlines(), [self.client.name, pane, cwd, 'lazygit', 'border'])
         self.assertEqual(self.state('#{client_key_table}'), 'root')
         self.client.output = b''
         self.client.send('\x1b[15~u0')  # font reset: base64 "reset"
@@ -263,26 +323,26 @@ class Config(unittest.TestCase):
         for name in ['tmux-agents', 'tmux-claude-state', 'tmux-slot', 'tv-go', 'modal']:
             shutil.copy2(SOURCE / '.local/bin' / name, self.bin / name)
         for name in ['claude', 'codex']:  # tmux names a pane by the program's argv
-            shutil.copy2(shutil.which('cat'), self.bin / name)
+            shutil.copy2(UNIX / 'cat.exe' if WINDOWS else shutil.which('cat'), self.bin / (name + '.exe' * WINDOWS))
 
     def agent(self, screen, kind='claude', title='task', target='check'):
         path = self.home / f'screen-{screen}'
-        path.write_text(self.SCREENS.get(screen, screen))
+        path.write_text(self.SCREENS.get(screen, screen), encoding='utf-8', newline='\n')
         pane = self.tmux('new-window', '-d', '-P', '-F', '#{pane_id}', '-t', target + ':',
-                         f'exec {self.bin}/{kind} {path} -')
+                         f'exec {posix(self.bin)}/{kind} {posix(path)} -')
         self.tmux('select-pane', '-t', pane, '-T', title)
         self.wait(lambda: self.tmux('display', '-p', '-t', pane, '#{pane_current_command}') == kind
                   and (kind == 'codex' or self.tmux('capture-pane', '-p', '-t', pane)))
         return pane
 
     def agents(self, origin=''):
-        out = subprocess.run([str(self.bin / 'tmux-agents')], env=dict(self.env, TV_ALL_ORIGIN=origin),
-                             check=True, capture_output=True, text=True, timeout=10).stdout
+        out = subprocess.run([SH, posix(self.bin / 'tmux-agents')], env=dict(self.env, TV_ALL_ORIGIN=origin),
+                             check=True, capture_output=True, encoding='utf-8', timeout=10).stdout
         rows = [re.sub(r'\x1b\[[0-9;]*m', '', r).split('\t') for r in out.splitlines()]
         return [(pane, text.split()[0]) for pane, text in rows]
 
     def hook(self, pane, state=''):
-        subprocess.run([str(self.bin / 'tmux-claude-state'), *([state] if state else [])],
+        subprocess.run([SH, posix(self.bin / 'tmux-claude-state'), *([state] if state else [])],
                        env=dict(self.env, TMUX_PANE=pane), check=True, timeout=5)
 
     def test_agents_by_screen_most_urgent_first(self):
@@ -344,14 +404,15 @@ class Config(unittest.TestCase):
         # From another session the pane is swapped in.
         self.tmux('new-session', '-d', '-s', 'other', '/bin/cat')
         far = self.agent('asking', target='other')
-        subprocess.run([str(self.bin / 'tmux-agents'), 'go', far], check=True, timeout=5,
+        subprocess.run([SH, posix(self.bin / 'tmux-agents'), 'go', far], check=True, timeout=5,
                        env=dict(self.env, TV_ALL_ORIGIN=blocked))
         self.assertEqual(self.state('#{pane_id}'), far)
 
     def test_inactive_pane_keeps_the_terminal_background(self):
-        self.tmux('split-window', '-d', '-h', '-t', 'check')
-        pane, tty = self.tmux('list-panes', '-t', 'check', '-f', '#{!:#{pane_active}}', '-F', '#{pane_id} #{pane_tty}').split()
-        Path(tty).write_text('\x1b]11;#292828\x1b\\')
+        # The program in the pane asks for a background of its own.
+        pane = self.tmux('split-window', '-d', '-h', '-P', '-F', '#{pane_id}', '-t', 'check',
+                         r"printf '\033]11;#292828\033\\asked'; exec cat")
+        self.wait(lambda: 'asked' in self.tmux('capture-pane', '-p', '-t', pane))
         self.client.pump(.3)
         self.client.output = b''
         self.tmux('refresh-client', '-t', self.client.name)
@@ -385,10 +446,10 @@ class Config(unittest.TestCase):
 
 class OpenLink(unittest.TestCase):
     def test_urls_and_copy_fallback_without_character_processes(self):
-        with tempfile.TemporaryDirectory(prefix='tmux-url-', dir='/tmp') as tmp:
+        with tempfile.TemporaryDirectory(prefix='tmux-url-', dir=TMP, ignore_cleanup_errors=WINDOWS) as tmp:
             path = Path(tmp)
-            (path / 'tmux').write_text("#!/bin/bash\nprintf '%s\\n' \"$*\" >> \"$CALLS\"\nif [[ $1 == display ]]; then printf '%s\\n%s|%s\\n' \"$LINK\" \"$CX\" \"$LINE\"; fi\n")
-            (path / 'open').write_text("#!/bin/sh\nprintf '%s' \"$1\" > \"$OPENED\"\n")
+            (path / 'tmux').write_text("#!/bin/bash\nprintf '%s\\n' \"$*\" >> \"$CALLS\"\nif [[ $1 == display ]]; then printf '%s\\n%s|%s\\n' \"$LINK\" \"$CX\" \"$LINE\"; fi\n", encoding='utf-8', newline='\n')
+            (path / 'open').write_text("#!/bin/sh\nprintf '%s' \"$1\" > \"$OPENED\"\n", encoding='utf-8', newline='\n')
             for name in ['tmux', 'open']:
                 (path / name).chmod(0o755)
             cases = [
@@ -403,17 +464,17 @@ class OpenLink(unittest.TestCase):
                 with self.subTest(line=line[:40], link=link):
                     calls, opened = path / 'calls', path / 'opened'
                     calls.unlink(missing_ok=True); opened.unlink(missing_ok=True)
-                    env = dict(os.environ, PATH=str(path) + ':/usr/bin:/bin', CALLS=str(calls),
+                    env = dict(os.environ, PATH=os.pathsep.join([str(path), *([str(UNIX)] if WINDOWS else ['/usr/bin', '/bin'])]), CALLS=str(calls),
                                OPENED=str(opened), LINK=link, LINE=line, CX=str(cx))
-                    subprocess.run(['/bin/bash', str(SOURCE / '.local/bin/tmux-copy-open-link'), '%1'],
+                    subprocess.run([BASH, posix(SOURCE / '.local/bin/tmux-copy-open-link'), '%1'],
                                    env=env, check=True, timeout=5)
-                    rows = [r for r in calls.read_text().splitlines() if r.startswith(('display ', 'send-keys '))]
+                    rows = [r for r in calls.read_text(encoding='utf-8').splitlines() if r.startswith(('display ', 'send-keys '))]
                     self.assertEqual(len(rows), 2)
                     if expected:
                         until = time.monotonic() + 1
                         while not opened.exists() and time.monotonic() < until:
                             time.sleep(.005)
-                        self.assertEqual(opened.read_text(), expected)
+                        self.assertEqual(opened.read_text(encoding='utf-8'), expected)
                         self.assertIn('-X cancel', rows[-1])
                     else:
                         self.assertFalse(opened.exists())

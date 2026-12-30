@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Behavioral tests using real Neovim and Git; no extra packages."""
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -15,6 +14,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / "home/.local/bin"
 NVIM = ROOT / "home/.config/nvim/lua"
+WINDOWS = os.name == "nt"
 
 
 def run(args, **kwargs):
@@ -34,7 +34,7 @@ class Fixture(unittest.TestCase):
         self.log = self.home / "opened"
         self.spy = self.home / ".local/bin/cockpit"
         self.spy.parent.mkdir(parents=True)
-        self.spy.write_text(f"#!/bin/sh\nprintf 'open\\n' >> '{self.log}'\nexit 0\n")
+        self.spy.write_text(f"#!/bin/sh\nprintf 'open\\n' >> '{self.log.as_posix()}'\nexit 0\n", newline="\n")
         self.spy.chmod(0o755)
 
     def opens(self):
@@ -59,9 +59,16 @@ class GitTests(Fixture):
         fakebin = self.home / "bin"
         fakebin.mkdir()
         calls = self.home / "git-calls"
-        fakegit = fakebin / "git"
-        fakegit.write_text(f"#!{sys.executable}\nimport time,os\nwith open({str(calls)!r},'a') as f: f.write('probe\\n')\ntime.sleep(.2)\nprint('# branch.head main')\n")
-        fakegit.chmod(0o755)
+        if WINDOWS:  # subprocess starts only an .exe there; .NET brings the compiler
+            source = self.home / "git.cs"
+            source.write_text('class P { static void Main() { System.IO.File.AppendAllText(@"' + str(calls) + '", "probe\\n");'
+                              ' System.Threading.Thread.Sleep(200); System.Console.WriteLine("# branch.head main"); } }')
+            run([os.path.expandvars(r"%SYSTEMROOT%\Microsoft.NET\Framework64\v4.0.30319\csc.exe"), "-nologo",
+                 f"-out:{fakebin / 'git.exe'}", str(source)])
+        else:
+            fakegit = fakebin / "git"
+            fakegit.write_text(f"#!{sys.executable}\nimport time,os\nwith open({str(calls)!r},'a') as f: f.write('probe\\n')\ntime.sleep(.2)\nprint('# branch.head main')\n")
+            fakegit.chmod(0o755)
         env = dict(self.env, PATH=str(fakebin) + os.pathsep + os.environ["PATH"])
         cache = self.home / "cache"
         command = [sys.executable, str(BIN / "prompt-git"), str(self.home), str(cache)]
@@ -72,7 +79,7 @@ class GitTests(Fixture):
         self.assertEqual(cache.read_text(), "  main ")
         os.utime(cache, (0, 0))
         with open(str(cache) + ".lock", "a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            runpy.run_path(str(BIN / "prompt-git"))["lock_now"](lock)
             run(command, env=env)
             self.assertEqual(calls.read_text().splitlines(), ["probe"])
         run(command, env=env)
@@ -105,7 +112,7 @@ class GitTests(Fixture):
 
 class NeovimTests(Fixture):
     def editor(self):
-        self.socket = str(self.home / "nvim.sock")
+        self.socket = rf"\\.\pipe\{self.home.name}" if WINDOWS else str(self.home / "nvim.sock")
         init = self.home / "init.lua"
         init.write_text(f'''package.path = {json.dumps(str(NVIM / "?.lua"))} .. ";" .. package.path
 vim.g.mapleader = " "
@@ -117,9 +124,9 @@ require("config.cockpit")
         self.nvim = subprocess.Popen(["nvim", "--headless", "-u", str(init), "-i", "NONE", "--listen", self.socket], env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         self.addCleanup(self.close_editor)
         end = time.monotonic() + 3
-        while not Path(self.socket).exists() and time.monotonic() < end:
+        while not os.path.exists(self.socket) and time.monotonic() < end:
             time.sleep(0.01)
-        self.assertTrue(Path(self.socket).exists())
+        self.assertTrue(os.path.exists(self.socket))
 
     def close_editor(self):
         if self.nvim.poll() is None:
@@ -134,32 +141,37 @@ require("config.cockpit")
     def expr(self, expression):
         return run(["nvim", "--headless", "-u", "NONE", "-i", "NONE", "--server", self.socket, "--remote-expr", expression], env=self.env)
 
-    def send(self, keys):
-        run(["nvim", "--headless", "-u", "NONE", "-i", "NONE", "--server", self.socket, "--remote-send", keys], env=self.env)
-        time.sleep(0.01)
+    def send(self, *steps):
+        """Type keys; a number waits that many seconds. The editor keeps the time:
+        starting a process per key takes longer than a double tap."""
+        at, calls = 0, []
+        for step in steps:
+            if isinstance(step, str):
+                calls.append(f"vim.defer_fn(function() vim.api.nvim_input({json.dumps(step)}) end, {round(at * 1000)})")
+                at += 0.01
+            else:
+                at += step
+        script = self.home / "keys.lua"
+        script.write_text("\n".join(calls))
+        self.expr(f"luaeval('dofile(_A)', {json.dumps(script.as_posix())})")
+        time.sleep(at + 0.05)
 
     def test_insert_fast(self):
         self.editor()
-        self.send("iabc ")
-        time.sleep(0.09)
-        self.send(" ")
+        self.send("iabc ", 0.09, " ")
         self.assertEqual(json.loads(self.expr("json_encode(getline('.'))")), "abc")
         self.assert_opened()
 
     def test_insert_slow(self):
         self.editor()
-        self.send("iabc ")
-        time.sleep(0.30)
-        self.send(" ")
+        self.send("iabc ", 0.30, " ")
         self.assertEqual(json.loads(self.expr("json_encode(getline('.'))")), "abc  ")
         self.assertEqual(self.opens(), 0)
 
     def test_failed_open_preserves_input(self):
-        self.spy.write_text("#!/bin/sh\nexit 1\n")
+        self.spy.write_text("#!/bin/sh\nexit 1\n", newline="\n")
         self.editor()
-        self.send("iabc ")
-        time.sleep(0.09)
-        self.send(" ")
+        self.send("iabc ", 0.09, " ")
         deadline = time.monotonic() + 2
         while time.monotonic() < deadline:
             if json.loads(self.expr("json_encode(getline('.'))")) == "abc  ":
@@ -170,27 +182,19 @@ require("config.cockpit")
 
     def test_preserves_indentation(self):
         self.editor()
-        self.send("i    ")
-        time.sleep(0.6)
-        self.send(" ")
-        time.sleep(0.09)
-        self.send(" ")
+        self.send("i    ", 0.6, " ", 0.09, " ")
         self.assertEqual(json.loads(self.expr("json_encode(getline('.'))")), "    ")
         self.assert_opened()
 
     def test_commandline_fast(self):
         self.editor()
-        self.send(":echo ")
-        time.sleep(0.09)
-        self.send(" ")
+        self.send(":echo ", 0.09, " ")
         self.assertEqual(json.loads(self.expr("json_encode(getcmdline())")), "echo")
         self.assert_opened()
 
     def test_cursor_round_trip(self):
         self.editor()
-        self.send("iabc ")
-        time.sleep(0.07)
-        self.send("<Left><Right> ")
+        self.send("iabc ", 0.07, "<Left><Right> ")
         self.assertEqual(json.loads(self.expr("json_encode(getline('.'))")), "abc  ")
         self.assertEqual(self.opens(), 0)
 
