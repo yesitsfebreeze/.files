@@ -1,4 +1,5 @@
 [opener]
 edit = [
     { run = "nvim -- %s", block = true, desc = "Neovim", for = "unix" },
+    { run = "nvim -- %*", block = true, desc = "Neovim", for = "windows" },
 ]

@@ -1,6 +1,8 @@
 -- Double Space opens the cockpit: docs/terminal-latency.md.
 local M = {}
 local last, pending
+-- By name Windows would find the WSL one.
+local bash = vim.fn.has("win32") == 1 and "C:/Program Files/Git/usr/bin/bash.exe" or "/bin/bash"
 local function now() return vim.uv.hrtime() / 1e6 end
 local function enabled()
   return vim.env.TMUX_PANE and vim.fn.executable(vim.fn.expand("~/.local/bin/cockpit")) == 1
@@ -29,7 +31,7 @@ function M.open(on_failure)
     end)
   end
   if not enabled() then fail("not available"); return false end
-  local ok, err = pcall(vim.system, { "/bin/bash", vim.fn.expand("~/.local/bin/cockpit"), "--open" }, {}, function(result)
+  local ok, err = pcall(vim.system, { bash, vim.fn.expand("~/.local/bin/cockpit"), "--open" }, {}, function(result)
     if result.code ~= 0 then fail(result.stderr or "") end
   end)
   if not ok then fail(tostring(err)) end

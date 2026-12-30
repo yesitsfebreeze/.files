@@ -21,3 +21,6 @@ __pycache__/
 
 # Mai compiler cache
 .mai/
+
+# theme.sh writes these; on Windows ~/.config/tmux is a link into the checkout.
+/home/.config/tmux/colors*.conf

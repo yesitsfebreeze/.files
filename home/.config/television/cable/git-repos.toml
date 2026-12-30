@@ -27,6 +27,6 @@ mode = "execute"
 
 [actions.edit]
 description = "Open the repository in editor"
-command = "${EDITOR:-vim} '{}'"
-shell = "bash"
+command = "^$env.EDITOR '{}'"
+shell = "nu"
 mode = "execute"

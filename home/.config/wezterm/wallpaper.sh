@@ -5,6 +5,7 @@
 #   wallpaper.sh --preview F  put F behind every window (wezterm-bg F), header below
 #   wallpaper.sh --apply F    keep F
 #   wallpaper.sh dark|blur|tint ±N  nudge darkness, blur (px) or theme tint (%)
+#   wallpaper.sh folder       open ~/wallpapers in the system's file manager
 #   wallpaper.sh              put back what the picker opened on (Esc)
 #
 # A preview IS a wezterm-bg apply, so the state the picker opened on is parked in
@@ -28,7 +29,7 @@ if [[ -n "$DESK" && "$id" == */* && "$id" != /* && ! -f "$WALL/$id" ]]; then id=
 [[ "$id" == off || "$id" == "" || "$id" == /* ]] || id="$WALL/$id"
 show() { if [[ "$1" == off ]]; then wezterm-bg off; else wezterm-bg "$1"; fi; }
 park() { [[ -f "$ORIG" ]] || { [[ -n "$cur" ]] && cat "$STATE" || :; } > "$ORIG"; }
-header() { printf 'dark %s  ←/→      blur %spx  shift-←/→      tint %s%%  alt-←/→\n' "$dark" "$blur" "$tint"; }
+header() { printf 'dark %s  ←/→      blur %spx  shift-←/→      tint %s%%  alt-←/→      folder  ^o\n' "$dark" "$blur" "$tint"; }
 case "${1:-}" in
 --list)
     [[ -n "$cur" ]] && echo "${cur#"$WALL"/} (current)"
@@ -44,6 +45,7 @@ case "${1:-}" in
 --apply)
     rm -f "$ORIG"; [[ "$id" == "$cur" ]] || show "$id"
     [[ -z "$DESK" || "$id" == off ]] || "$DESK" set "$id" < /dev/null ;;
+folder) mkdir -p "$WALL"; "$HOME/.local/bin/open" "$WALL" ;;
 dark|blur|tint)
     park
     case $1 in dark) v=$dark ;; blur) v=$blur ;; tint) v=$tint ;; esac

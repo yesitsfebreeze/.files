@@ -6,7 +6,7 @@ requirements = ["git"]
 [source]
 # Only rows with a commit: `--graph` also draws connector rows without a hash,
 # which the decoder could not open.
-command = "git log --graph --pretty=format:'%C(yellow)%h%Creset -%C(yellow)%d%Creset %s %Cgreen(%cr) %C(bold blue)<%an>%Creset' --abbrev-commit --color=always | grep -E '[0-9a-f]{7,}'"
+command = "git log --graph --pretty=format:'%C(yellow)%h%Creset -%C(yellow)%d%Creset %s %Cgreen(%cr) %C(bold blue)<%an>%Creset' --abbrev-commit --color=always | rg '[0-9a-f]{7,}'"
 # By pattern, not position: `--graph` puts lane art before the hash.
 output = "{strip_ansi|regex_extract:[0-9a-f]{7,}}"
 ansi = true

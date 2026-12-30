@@ -19,7 +19,7 @@ const P_OK      = "\e[1;32m"      # the character line, success
 const P_ERR     = "\e[1;31m"      # the character line, failure
 
 def _prompt_os [] {
-    if ($nu.os-info.name == "macos") { "󰀵" } else { "󰌽" }
+    match $nu.os-info.name { "macos" => "󰀵", "windows" => "\u{f05b3}", _ => "󰌽" }
 }
 
 # ── the directory block ──────────────────────────────────────────────────────

@@ -35,7 +35,7 @@ $env.KERN_DEV = "1"
 
 $env.SHELL = $nu.current-exe
 
-$env.DOTFILES = ($nu.home-dir | path join "dev" "dotfiles")
+$env.DOTFILES = ($env.DOTFILES? | default ($nu.home-dir | path join "dev" "dotfiles"))
 
 # F5 e e writes these (~/.local/bin/envs), outside the repo: they may be secrets.
 let kept_env = ($env.XDG_STATE_HOME? | default ($nu.home-dir | path join ".local" "state") | path join "env" "vars")

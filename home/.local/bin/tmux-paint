@@ -1,0 +1,13 @@
+#!/bin/sh
+# tmux-paint — native Windows only: write the escape sequences on stdin to the
+# terminal of every tmux client. A client has no tty there, so paint.exe, compiled
+# once from paint.cs with .NET's own compiler, writes to its console.
+set -u
+src="$HOME/.config/tmux/paint.cs" exe="$HOME/.cache/tmux/paint.exe"
+if [ ! -x "$exe" ] || [ "$src" -nt "$exe" ]; then
+    mkdir -p "${exe%/*}"
+    "$(cygpath -u "$SYSTEMROOT")/Microsoft.NET/Framework64/v4.0.30319/csc.exe" -nologo -optimize \
+        "-out:$(cygpath -w "$exe")" "$(cygpath -w "$src")" >&2 || exit 1
+fi
+# shellcheck disable=SC2046  # one argument per client
+exec "$exe" $(tmux list-clients -F '#{client_pid}')

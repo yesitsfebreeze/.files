@@ -23,8 +23,8 @@ ctrl-g = "actions:move"
 
 [actions.edit]
 description = "Opens the selected entries with the default editor (falls back to vim)"
-command = "${EDITOR:-nvim} '{}'"
-shell = "bash"
+command = "^$env.EDITOR '{}'"
+shell = "nu"
 # `mode = "fork"` returns to tv afterwards.
 mode = "execute"
 
@@ -36,22 +36,32 @@ mode = "execute"
 # Nothing on stdout: tv-go reads stdout as the pick.
 [actions.copy_content]
 description = "Copy the file's contents to the clipboard"
-command = "pbcopy < '{}'"
+command = "open --raw '{}' | ^sh ~/.local/bin/pbcopy"
+shell = "nu"
 mode = "execute"
 
 [actions.copy_file]
 description = "Copy the file itself to the clipboard (paste it in Finder or Files)"
-command = "if [ $(uname -s) = Darwin ]; then osascript -e \"set the clipboard to POSIX file \\\"$(realpath '{}')\\\"\" > /dev/null; else printf 'file://%s' \"$(realpath '{}' | sed 's/%/%25/g; s/ /%20/g')\" | wl-copy -t text/uri-list; fi"
-shell = "bash"
+command = """
+let f = ('{}' | path expand)
+match $nu.os-info.name {
+    "macos" => { ^osascript -e $'set the clipboard to POSIX file "($f)"' | ignore }
+    "windows" => { ^powershell.exe -NoProfile -Command $"Set-Clipboard -LiteralPath '($f | str replace --all "'" "''")'" }
+    _ => { $"file://($f | url encode)" | ^wl-copy -t text/uri-list }
+}
+"""
+shell = "nu"
 mode = "execute"
 
 [actions.move]
 description = "Move the file: pick a directory, then name it (Enter keeps the name)"
 command = """
-f='{}'; b=${f##*/}
-d=$(tv dirs --no-remote --input-header "move $b to") && [ -n "$d" ] || exit 0
-read -r -e -p "name [$b]: " n
-mv -i -- "$f" "${d%/}/${n:-$b}"
+let b = ('{}' | path basename)
+let d = (^tv dirs --no-remote --input-header $"move ($b) to" | str trim)
+if ($d | is-not-empty) {
+    let n = (input $"name [($b)]: ")
+    mv -i '{}' ($d | path join (if ($n | is-empty) { $b } else { $n }))
+}
 """
-shell = "bash"
+shell = "nu"
 mode = "execute"

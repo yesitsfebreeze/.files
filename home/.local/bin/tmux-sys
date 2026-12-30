@@ -42,6 +42,30 @@ if [ "$(uname -s)" = Darwin ]; then
         echo --net
         [ -n "$iface" ] && netstat -ibn -I "$iface" | awk 'NR == 2 { print $7, $10 }'
     }
+elif [ "${OS-}" = Windows_NT ]; then
+    # Git's sh on Windows: no `ps -A`, `ip` or MemAvailable. CPU is the change of
+    # /proc/stat since the last tick. TRAP: `df /` prints a name with a space.
+    iface=all
+    gpu=$(nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits 2> /dev/null | head -n1 | tr -d ' \r')
+    gpumax=$(( ${gpu:+${gpu##*,}}0 * 1048576 / 10 ))
+    cpustate="${TMPDIR:-/tmp}/tmux-sys.cpu"
+    sample() {
+        _n=$(nproc)
+        echo "$_n"
+        awk '/^MemTotal:/ { print $2 * 1024 }' /proc/meminfo
+        cat "$cpustate" /proc/stat 2> /dev/null | awk -v n="$_n" -v out="$cpustate" '
+            $1 == "cpu" { pb = b; pi = i; b = $2 + $3 + $4; i = $5; k++; last = $0 }
+            END { print last > out; t = b + i - pb - pi; print (k > 1 && t > 0) ? (b - pb) * 100 * n / t : 0 }'
+        echo --vm
+        echo 'Mach Virtual Memory Statistics: (page size of 1024 bytes)'
+        awk '/^MemTotal:/ { t = $2 } /^MemFree:/ { f = $2 } END { print "Pages active: " t - f "." }' /proc/meminfo
+        echo --gpu
+        [ -n "$gpu" ] && echo "$gpu" | awk -F, '{ print "\"Device Utilization %\"=" $1; print "\"In use system memory\"=" $2 * 1048576 }'
+        echo --disk
+        df -k /c
+        echo --net
+        netstat -e | tr -d '\r' | awk 'NF > 1 && $(NF - 1) ~ /^[0-9]+$/ && $NF ~ /^[0-9]+$/ { print $(NF - 1), $NF; exit }'
+    }
 else
     iface=$(ip route show default 2> /dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit } }')
     gpu=$(nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits 2> /dev/null | head -n1 | tr -d ' ')
@@ -90,7 +114,7 @@ fi
         m = used * page * 100 / mem
         v = gpumax > 0 ? vram * 100 / gpumax : 0; if (v > 100) v = 100
         down = up = 0
-        if (pif == iface && now > pt && rx >= prx) {
+        if (pif == iface && now > pt && rx >= prx && tx >= ptx) {
             down = (rx - prx) * 8 / 1e6 / (now - pt)
             up = (tx - ptx) * 8 / 1e6 / (now - pt)
         }

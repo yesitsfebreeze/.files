@@ -15,6 +15,9 @@ set -u
 repo=$(cd "$(dirname "$0")" && pwd)
 home_src=$repo/home
 
+# Native Windows (Git Bash) has its own, smaller deploy.
+if [ "${OS-}" = Windows_NT ] && [ $# = 0 ]; then exec bash "$repo/install/windows.sh"; fi
+
 log()  { printf '\033[1;34m::\033[0m %s\n' "$*" >&2; }
 warn() { printf '\033[1;33m!!\033[0m %s\n' "$*" >&2; }
 have() { command -v "$1" >/dev/null 2>&1; }

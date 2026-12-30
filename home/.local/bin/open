@@ -2,6 +2,13 @@
 # open — hand a URL or file to the desktop. Shadows Linux /usr/bin/open (openvt).
 # WSL: explorer.exe by full path, as the Windows PATH is not appended.
 [ "$(uname -s)" = Darwin ] && exec /usr/bin/open "$@"
+if [ "${OS-}" = Windows_NT ]; then
+    for a; do
+        [ -e "$a" ] && a=$(cygpath -w "$a")
+        explorer.exe "$a"
+    done
+    exit 0
+fi
 if grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; then
     for a; do
         [ -e "$a" ] && a=$(wslpath -w "$a")

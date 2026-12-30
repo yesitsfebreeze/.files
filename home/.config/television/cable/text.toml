@@ -25,6 +25,6 @@ enter = "actions:edit"
 
 [actions.edit]
 description = "Open file in editor at line"
-command = "${EDITOR:-nvim} '+{strip_ansi|split:\\::1}' '{strip_ansi|split:\\::0}'"
-shell = "bash"
+command = "^$env.EDITOR '+{strip_ansi|split:\\::1}' '{strip_ansi|split:\\::0}'"
+shell = "nu"
 mode = "execute"

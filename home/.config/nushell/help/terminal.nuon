@@ -365,7 +365,7 @@
     {
         key: "F5 t w"
         title: "Pick a wallpaper, darkness, blur and tint"
-        use: "Press `F5 t w` in any pane and the images in `~/wallpapers` float over it. The row you stop on is drawn behind the terminal at once; `←`/`→` darken or lighten it in steps of 5, `Shift+←`/`Shift+→` blur or sharpen it in steps of 4 px, `Alt+←`/`Alt+→` lay the theme's background colour over it in steps of 10 % (0 shows only the image, 100 only the colour), and the preview pane shows all three values. `Enter` keeps the pick, `Esc` puts back the image you had, and the `off` row removes the image altogether."
+        use: "Press `F5 t w` in any pane and the images in `~/wallpapers` float over it. The row you stop on is drawn behind the terminal at once; `←`/`→` darken or lighten it in steps of 5, `Shift+←`/`Shift+→` blur or sharpen it in steps of 4 px, `Alt+←`/`Alt+→` lay the theme's background colour over it in steps of 10 % (0 shows only the image, 100 only the colour), and the preview pane shows all three values. `Ctrl+O` opens `~/wallpapers` in Explorer, Finder or your file manager. `Enter` keeps the pick, `Esc` puts back the image you had, and the `off` row removes the image altogether."
         topic: "config"
         task: "appearance"
         step: 4

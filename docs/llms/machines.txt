@@ -32,7 +32,16 @@ prompt; launchctl, not `systemsetup`, which wants Full Disk Access).
 
 macOS, Windows and Omarchy (omarchy/README.md). On macOS, Homebrew paths are /opt/homebrew.
 
-Windows is only the window: WezTerm runs on Windows, everything else
+Windows runs the cockpit natively when the launcher
+%LOCALAPPDATA%\Programs\dotfiles-windows\home\.local\bin\tmux-windows.cmd
+exists: WezTerm (and a Windows Terminal profile) start it, it starts native
+tmux with Nu. The scripts run in Git's sh, told apart by $OS = Windows_NT.
+F5 l locks the PC, as no script can check a Windows password. theme.sh needs only
+the catalog: clone tinted-theming/schemes to
+~/.local/share/tinted-theming/tinty/scheme-repos/schemes. Not there yet: the font
+and wallpaper pickers, tmux-resurrect/continuum.
+
+Without the launcher Windows is only the window: WezTerm runs on Windows, everything else
 (tmux, nushell, nvim, the scripts) runs in WSL from the same tree. A fresh
 Windows box, in PowerShell:
 

@@ -2,6 +2,7 @@
 # pbcopy — the one clipboard sink every caller names. Off macOS the text travels
 # as OSC 52 to the terminal you sit at; in tmux that is `load-buffer -w`.
 [ -x /usr/bin/pbcopy ] && exec /usr/bin/pbcopy "$@"
+[ "${OS-}" = Windows_NT ] && exec cat > /dev/clipboard
 if [ -n "${TMUX-}" ]; then
     exec tmux load-buffer -w -
 fi

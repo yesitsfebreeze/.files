@@ -15,6 +15,10 @@ cur=""
 uservar() {
     local sock=() v tty
     v=$(printf '%s' "$1" | base64)
+    if [[ "${OS-}" == Windows_NT ]]; then
+        printf '\033]1337;SetUserVar=font=%s\007' "$v" | "$HOME/.local/bin/tmux-paint" 2>/dev/null
+        return
+    fi
     [[ -n "${TMUX:-}" ]] && sock=(-S "${TMUX%%,*}")
     while IFS= read -r tty; do
         [[ "$tty" == /dev/* && -w "$tty" ]] &&
@@ -25,6 +29,7 @@ uservar() {
 # Under WSL these are Windows' own font dirs, never the distro's.
 # TRAP: fc-scan over 9P takes ~25 s: cached until a font dir's mtime changes.
 families() {
+    if [[ "${OS-}" == Windows_NT ]]; then windows_families; return; fi
     if ! grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; then
         fc-list :spacing=mono family | while IFS=, read -r f _; do echo "$f"; done
         return
@@ -39,6 +44,29 @@ families() {
           find "${dirs[@]}" -maxdepth 1 -iregex '.*\.\(ttf\|otf\|ttc\)' -print0 2>/dev/null \
             | xargs -0 fc-scan --format '%{spacing} %{family[0]}\n' 2>/dev/null \
             | sed -n 's/^100 //p' | sort -u
+        } > "$cache.tmp" && mv "$cache.tmp" "$cache"
+    fi
+    tail -n +2 "$cache"
+}
+
+# Monospace: i and W are equally wide. ~1 s, so cached the same way.
+windows_families() {
+    local key cache="$HOME/.cache/wezterm/fonts.txt"
+    key=$(stat -c %Y /c/Windows/Fonts "$HOME/AppData/Local/Microsoft/Windows/Fonts" 2>/dev/null | tr '\n' ' ')
+    if [[ "$(head -n1 "$cache" 2>/dev/null)" != "$key" ]]; then
+        mkdir -p "${cache%/*}"
+        { echo "$key"
+          powershell.exe -NoProfile -Command '
+            [Console]::OutputEncoding = [Text.Encoding]::UTF8
+            Add-Type -AssemblyName System.Drawing
+            $g = [Drawing.Graphics]::FromImage((New-Object Drawing.Bitmap 1, 1))
+            $t = [Drawing.StringFormat]::GenericTypographic
+            foreach ($f in (New-Object Drawing.Text.InstalledFontCollection).Families) {
+                if (-not $f.IsStyleAvailable("Regular")) { continue }
+                $n = New-Object Drawing.Font $f, 40
+                $w = foreach ($c in "i", "W", ".") { [math]::Round($g.MeasureString($c, $n, 9999, $t).Width, 1) }
+                if ($w[0] -gt 0 -and $w[0] -eq $w[1] -and $w[1] -eq $w[2]) { $f.Name }
+            }' | tr -d '\r'
         } > "$cache.tmp" && mv "$cache.tmp" "$cache"
     fi
     tail -n +2 "$cache"

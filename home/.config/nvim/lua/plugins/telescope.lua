@@ -4,7 +4,12 @@ return {
   "nvim-telescope/telescope.nvim",
   dependencies = {
     "nvim-lua/plenary.nvim",
-    { "nvim-telescope/telescope-fzf-native.nvim", build = "make" },
+    -- Its Makefile wants gcc and a Unix shell; clang builds the one file on Windows.
+    { "nvim-telescope/telescope-fzf-native.nvim", build = vim.fn.has("win32") == 0 and "make" or function(plugin)
+      vim.fn.mkdir(plugin.dir .. "/build", "p")
+      local r = vim.system({ "clang", "-O3", "-w", "-std=gnu99", "-shared", "src/fzf.c", "-o", "build/libfzf.dll" }, { cwd = plugin.dir }):wait()
+      assert(r.code == 0, r.stderr)
+    end },
   },
   cmd = "Telescope",
   keys = {

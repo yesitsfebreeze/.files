@@ -17,7 +17,7 @@ ORIGIN=${TV_ALL_ORIGIN:-}
 NAME='^[A-Za-z_][A-Za-z0-9_]*='
 
 merged() { { grep -E "$NAME" "$STORE"; env | grep -E "$NAME"; } | awk -F= '!seen[$1]++' | sort; }
-pick() { fzf --delimiter = --with-nth 1 --preview 'printf "%s\n" {2..}' --preview-window right,65%,wrap "$@"; }
+pick() { fzf --with-shell 'sh -c' --delimiter = --with-nth 1 --preview 'printf "%s\n" {2..}' --preview-window right,65%,wrap "$@"; }
 note() { tmux display-message -d 1500 "$1" 2>/dev/null || :; }
 drop() { grep -v "^$1=" "$STORE" > "$STORE.tmp"; mv "$STORE.tmp" "$STORE"; }
 

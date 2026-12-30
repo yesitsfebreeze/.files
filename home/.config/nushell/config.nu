@@ -77,7 +77,7 @@ def cf [file: path] {
     if not ($f | path exists) {
         error make { msg: $"cf: no such file: ($file)" }
     }
-    open --raw $f | pbcopy
+    open --raw $f | ^sh ~/.local/bin/pbcopy
     print $"copied ($f) to clipboard"
 }
 
@@ -260,11 +260,12 @@ alias core-help = help
 source help.nu
 
 # ── THEME ──
+# Scripts run through sh by path: Windows cannot start a shebang.
 # `theme` picks with a live preview, `theme toggle` is F5 t t.
 def theme [sub?: string] {
     let sh = ($nu.home-dir | path join ".config/tinted-theming/tinty/theme.sh")
-    if $sub == "toggle" { ^$sh --toggle; return }
-    ^tv-go act theme
+    if $sub == "toggle" { ^bash $sh --toggle; return }
+    ^sh ~/.local/bin/tv-go act theme
 }
 
 # ── SCREEN ──

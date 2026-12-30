@@ -5,7 +5,8 @@ local act = wezterm.action
 local home = os.getenv("HOME") or ""
 local default_font = "CaskaydiaCove Nerd Font"
 
--- Windows is only the window: everything else runs in WSL. `home` becomes the WSL
+-- Windows runs the cockpit natively (Nu in tmux) where its launcher is installed.
+-- Without it Windows is only the window: everything else runs in WSL. `home` becomes the WSL
 -- home as Windows reads it, and host() maps a WSL path the same way. Asked once
 -- per process (one wsl.exe) and kept in wezterm.GLOBAL.
 local is_windows = wezterm.target_triple:find("windows") ~= nil
@@ -13,9 +14,17 @@ local is_windows = wezterm.target_triple:find("windows") ~= nil
 local is_linux = wezterm.target_triple:find("linux") ~= nil
 local wsl_root = ""
 local function host(p)
+	-- Native: the scripts write Git sh's /c/… .
+	p = is_windows and wsl_root == "" and p:gsub("^/(%a)/", "%1:/") or p
 	return (is_windows and p:sub(1, 1) == "/") and wsl_root .. p or p
 end
-if is_windows then
+local launcher = (os.getenv("LOCALAPPDATA") or "") .. "\\Programs\\dotfiles-windows\\home\\.local\\bin\\tmux-windows.cmd"
+local found = is_windows and io.open(launcher)
+local is_native = found and found:close() or false
+if is_native then
+	home = (os.getenv("USERPROFILE") or ""):gsub("\\", "/")
+	config.default_prog = { "cmd.exe", "/c", launcher }
+elseif is_windows then
 	if not wezterm.GLOBAL.wsl then
 		local ok, out = wezterm.run_child_process({ "wsl.exe", "-e", "sh", "-c", 'printf "%s %s" "$WSL_DISTRO_NAME" "$HOME"' })
 		wezterm.GLOBAL.wsl = ok and out or ""
@@ -162,7 +171,11 @@ if bg_state and bg_img then
 	wezterm.add_to_config_reload_watch_list(host(src or ""))
 	-- WezTerm's own env lacks magick, so hand it the panes' PATH.
 	local render = { "sh", "-c", '[ "$1" -nt "$2" ] && exec wezterm-bg "$1"', "_", src or "", (bg_dir .. "background"):sub(#wsl_root + 1) }
-	if is_windows then
+	if is_native then
+		render[1] = "C:/Program Files/Git/usr/bin/sh.exe"
+		render[3] = 'PATH="$HOME/.local/bin:$HOME/AppData/Local/Programs/ImageMagick:/usr/bin:$PATH"; ' .. render[3]
+		wezterm.background_child_process(render)
+	elseif is_windows then
 		render[3] = 'PATH="$HOME/.local/bin:$PATH"; ' .. render[3]
 		wezterm.background_child_process({ "wsl.exe", "-e", table.unpack(render) })
 	else

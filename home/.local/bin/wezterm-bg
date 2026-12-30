@@ -12,6 +12,8 @@
 # `background.lock` is the unblurred render tmux-lock shows.
 
 DIR="$HOME/.local/state/wezterm"
+# Magick cannot read a /c/… behind its jpg: prefix.
+[[ "${OS-}" == Windows_NT ]] && DIR=$(cygpath -m "$DIR")
 STATE="$DIR/background.txt"
 OUT="$DIR/background"
 LOCK="$DIR/background.lock"

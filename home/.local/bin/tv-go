@@ -14,6 +14,8 @@
 #
 # TRAP: no `2>/dev/null` on a tv call: with stdout captured tv draws on stderr.
 set -u
+# Nu and Neovim cannot read Git sh's /c/… on Windows.
+here=$PWD; [ "${OS-}" = Windows_NT ] && here=$(cygpath -m "$PWD")
 ORIGIN=${TV_ALL_ORIGIN:-}
 mode=${1:-act} ch=${2:-} q=""
 [ "$mode" = find ] && { mode=act ch="" q=$(shift; printf '%s' "$*"); }
@@ -55,11 +57,12 @@ agents)
     exit 0 ;;
 theme) row=$("$LOOKS" --list | look theme "$LOOKS") ;;
 font)  row=$("$FONT" --list | look font "$FONT") ;;
-# ←/→ nudge darkness, shift-←/→ blur; the header shows both.
+# ←/→ nudge darkness, shift-←/→ blur, ^o opens the folder; the header shows them.
 wallpaper) row=$("$WALL" --list | look wallpaper "$WALL" \
     --bind "left:execute-silent($WALL dark -5)+refresh-preview" --bind "right:execute-silent($WALL dark +5)+refresh-preview" \
     --bind "shift-left:execute-silent($WALL blur -4)+refresh-preview" --bind "shift-right:execute-silent($WALL blur +4)+refresh-preview" \
-    --bind "alt-left:execute-silent($WALL tint -10)+refresh-preview" --bind "alt-right:execute-silent($WALL tint +10)+refresh-preview") ;;
+    --bind "alt-left:execute-silent($WALL tint -10)+refresh-preview" --bind "alt-right:execute-silent($WALL tint +10)+refresh-preview" \
+    --bind "ctrl-o:execute-silent($WALL folder)") ;;
 # Enter returns the row, whatever the channel binds it to.
 # TRAP: modifyOtherKeys around the picker, as in finder.nu's `tv`.
 *)     printf '\033[>4;2m'
@@ -106,7 +109,7 @@ prefill() {
     _p=$(split "$1" "stty -echo; $_dc") || return 0
     [ -z "$2" ] || tmux send-keys -t "$_p" -l "$2"
 }
-edit() { split "$PWD" "\${EDITOR:-nvim} $1 -- '$(_q "$2")'" >/dev/null; }
+edit() { split "$here" "\${EDITOR:-nvim} $1 -- '$(_q "$2")'" >/dev/null; }
 
 case $ch in
 theme|font|wallpaper) ;;
@@ -116,8 +119,8 @@ text|docs)
     edit "+$n" "${row%%:*}" ;;
 dirs|recent-dirs|git-repos)
     # nu refuses a PWD with a trailing slash; fd prints one.
-    case $row in /*) ;; *) row="$PWD/$row" ;; esac; row=${row%/}
+    case $row in /* | [A-Za-z]:*) ;; *) row="$here/$row" ;; esac; row=${row%/}
     prefill "$row" "" ;;
-git-log) split "$PWD" "git show '$(_q "$row")'" >/dev/null ;;
-*) prefill "$PWD" "$row" ;;
+git-log) split "$here" "git show '$(_q "$row")'" >/dev/null ;;
+*) prefill "$here" "$row" ;;
 esac

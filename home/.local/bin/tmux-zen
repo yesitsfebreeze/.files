@@ -14,6 +14,8 @@
 set -u
 # A popup is a floating pane too: not a real one, unless zen floated it.
 real='#{&&:#{!=:#{@zen_spacer},1},#{||:#{!=:#{pane_floating_flag},1},#{==:#{@zen_float},1}}}'
+# jq writes CRLF on Windows.
+jq() { command jq "$@" | tr -d '\r'; }
 cmd=${1:-apply}; t=${2:-${TMUX_PANE:-}}
 case $cmd in
 toggle)
@@ -23,7 +25,8 @@ toggle)
     *) tmux display 'zen needs tmux 3.8 JSON layouts; use F5 p z to zoom'; exit 1 ;;
     esac
     if [ "$(tmux show -gqv @zen)" = 1 ]; then tmux set -g @zen 0; else tmux set -g @zen 1; fi
-    for w in $(tmux list-windows -a -F '#{window_id}'); do "$0" apply "$w"; done
+    for w in $(tmux list-windows -a -F '#{window_id}'); do "$0" apply "$w" & done
+    wait
     exit 0 ;;
 next | prev)
     # Selecting fires the hook that re-fits.
@@ -34,12 +37,13 @@ next | prev)
     exit 0 ;;
 esac
 [ -n "$t" ] || exit 0
-win=$(tmux display -p -t "$t" '#{window_id}') || exit 0
+win=$(tmux display -p -t "$t" '#{window_id} #{pid}') || exit 0
+server=${win#* } win=${win% *}
 
 # One run at a time: a split fires the hook several times, and this run's own
 # layout fires it again. A later run waits up to ten seconds, as it may have seen
 # the newest layout; a dead owner's lock is taken over.
-lock=${TMPDIR:-/tmp}/tmux-zen.$(tmux display -p -t "$win" '#{pid}').${win#@}
+lock=${TMPDIR:-/tmp}/tmux-zen.$server.${win#@}
 n=0
 until mkdir "$lock" 2>/dev/null; do
     owner=$(cat "$lock/pid" 2>/dev/null)
@@ -50,20 +54,36 @@ done
 echo $$ > "$lock/pid"
 trap 'rm -rf "$lock"' EXIT
 
-spacers=$(tmux list-panes -t "$win" -f '#{@zen_spacer}' -F '#{pane_id}')
-reals=$(tmux list-panes -t "$win" -f "$real" -F '#{pane_id}')
+# All state in one call and every write batched: a process costs 20 ms on Windows.
+state=$(tmux display -p -t "$win" '#{@zen}|#{window_zoomed_flag}|#{@zen-width}|#{pane-border-type}' \; \
+    display -p -t "$win" '#{window_layout}' \; \
+    list-panes -t "$win" -F "#{pane_id}|#{pane_index}|#{@zen_spacer}|#{@zen_float}|#{pane_floating_flag}|#{@zen_col}|#{?$real,1,}") || exit 0
+# sp: the spacers' indexes. col: {"%5":"%5","%7":""}, every real pane's column,
+# empty when it has none yet; with zen off its own id.
+spacers='' reals='' unfloated='' floated='' sp='' col=''
+{
+    IFS='|' read -r zen zoomed pct border
+    IFS= read -r layout
+    while IFS='|' read -r id i spacer float floating c is_real; do
+        if [ "$spacer" = 1 ]; then spacers="$spacers $id" sp="$sp,$i"; fi
+        [ "$is_real" = 1 ] || continue
+        [ "$zen" = 1 ] || c=${c:-$id}
+        reals="$reals $id" col="$col,\"$id\":\"$c\""
+        if [ "$float" != 1 ]; then unfloated="$unfloated $id"; elif [ "$floating" = 1 ]; then floated=1; fi
+    done
+} <<EOF
+$state
+EOF
+sp="[${sp#,}]" col="{${col#,}}"
 # Only spacers left: the window goes, as it would without zen.
 [ -z "$reals" ] && [ -n "$spacers" ] && { tmux kill-window -t "$win"; exit 0; }
-idx() { tmux list-panes -t "$win" -f "$1" -F '#{pane_index}' | paste -sd, -; }
-# {"%5":"%5","%7":""}: every real pane's column, $1 when it has none yet.
-cols() { tmux list-panes -t "$win" -f "$real" -F "\"#{pane_id}\":\"#{?#{@zen_col},#{@zen_col},$1}\"" | paste -sd, - | sed 's/.*/{&}/'; }
 # shellcheck disable=SC2086
 kill_spacers() { for p in $spacers; do tmux kill-pane -t "$p"; done; }
-if [ "$(tmux show -gqv @zen)" != 1 ]; then
+if [ "$zen" != 1 ]; then
+    [ -n "$floated" ] || { kill_spacers; exit 0; }
     kill_spacers
     # Floated panes back into the tiling: columns side by side, their panes stacked.
-    [ -n "$(tmux list-panes -t "$win" -f '#{&&:#{@zen_float},#{pane_floating_flag}}' -F x)" ] || exit 0
-    out=$(tmux display -p -t "$win" '#{window_layout}' | jq -c --argjson col "$(cols '#{pane_id}')" '
+    out=$(tmux display -p -t "$win" '#{window_layout}' | jq -c --argjson col "$col" '
     .L.w as $W | .L.h as $H |
     def cell: {t: "p", i} + (if .a == true then {a} elif has("l") then {l} else {} end);
     [.L | .. | objects | select(.t == "p")] as $leafs
@@ -78,13 +98,15 @@ if [ "$(tmux show -gqv @zen)" != 1 ]; then
     | {V: 2, L: (if ($cells + $popups | length) == 1 then $cells[0]
         else {t: "h", w: $W, h: $H, x: 0, y: 0, c: ($cells + $popups)} end)}')
     tmux select-layout -t "$win" "$out"
-    for p in $reals; do tmux set -pu -t "$p" @zen_float; tmux set -pu -t "$p" @zen_col; done
+    set --
+    for p in $reals; do set -- "$@" set -pu -t "$p" @zen_float \; set -pu -t "$p" @zen_col \;; done
+    tmux "$@"
     exit 0
 fi
-[ "$(tmux display -p -t "$win" '#{window_zoomed_flag}')" = 1 ] && exit 0
-for p in $(tmux list-panes -t "$win" -f "#{&&:$real,#{!=:#{@zen_float},1}}" -F '#{pane_id}'); do
-    tmux set -p -t "$p" @zen_float 1
-done
+[ "$zoomed" = 1 ] && exit 0
+set --
+for p in $unfloated; do set -- "$@" set -p -t "$p" @zen_float 1 \;; done
+[ $# = 0 ] || tmux "$@"
 
 # The carousel is one `select-layout` of the fork's JSON layout ("V":2). The tiling
 # is spacer | active column | spacer; every other column floats (`z`) at the active
@@ -95,12 +117,12 @@ done
 # else it starts one; jq prints those as `col PANE COL` before the layout. The
 # centre keeps its heights while they fill the window. Popups ride along, as the
 # parser needs a cell per pane. Geometry is compared first, so apply is a fixed point.
-pct=$(tmux show -gqv @zen-width); pct=${pct:-50}
+pct=${pct:-50}
 # sepx: the centre column's left frame column; sepy: its top and bottom rows.
-case $(tmux display -p -t "$win" '#{pane-border-type}') in
+case $border in
 separate-active) sepx=0; sepy=1 ;; separate) sepx=1; sepy=1 ;; *) sepx=0; sepy=0 ;; esac
-out=$(tmux display -p -t "$win" '#{window_layout}' | jq -r --argjson pct "$pct" --argjson sepx "$sepx" --argjson sepy "$sepy" \
-    --argjson sp "[$(idx '#{@zen_spacer}')]" --argjson col "$(cols '')" '
+out=$(printf '%s\n' "$layout" | jq -r --argjson pct "$pct" --argjson sepx "$sepx" --argjson sepy "$sepy" \
+    --argjson sp "$sp" --argjson col "$col" '
 .L.w as $W | .L.h as $H |
 def geo: [.. | objects | select(.t == "p") | {i, w, h, x, y, a: (.a == true)}] | sort_by(.i);
 def cell: {t: "p", i} + (if has("l") then {l} else {} end);
@@ -113,7 +135,7 @@ def cell: {t: "p", i} + (if has("l") then {l} else {} end);
       | .c[] | select(.t == "p" and $col[.I] != null) | {I, pt: $pt, sib: $sib}]) as $rl
 | (reduce $rl[] as $l ($col; if .[$l.I] != "" or $l.pt == "v" then . else . + {($l.I): $l.I} end)) as $c1
 | (reduce $rl[] as $l ($c1; if .[$l.I] != "" then . else . as $m
-     | . + {($l.I): (([$l.sib[] | $m[.] // "" | select(. != "")] | first) // (if $m[$act] // "" != "" then $m[$act] else $l.I end))} end)) as $cmap
+     | . + {($l.I): (([$l.sib[] | $m[.] // "" | select(. != "")] | first) // (if ($m[$act] // "") != "" then $m[$act] else $l.I end))} end)) as $cmap
 | ($leafs | map(select($cmap[.I] != null)) | group_by($cmap[.I]) | map(sort_by(.y, .i)) | sort_by(map(.i) | min)) as $cols
 | ($cols | map(map(.I) | index($act) != null) | index(true)) as $k
 | ($cmap | to_entries[] | select($col[.key] == "") | "col \(.key) \(.value)"),
@@ -138,8 +160,15 @@ def cell: {t: "p", i} + (if has("l") then {l} else {} end);
       | to_entries | map(.value + {z: .key})) + $popups)}} as $new
   | if geo == ($new | geo) then "same" else $new | tojson end
 end')
-printf '%s\n' "$out" | grep '^col ' | while read -r _ p c; do tmux set -p -t "$p" @zen_col "$c"; done
-out=$(printf '%s\n' "$out" | tail -n 1)
+set --
+while read -r w p c; do
+    [ "$w" != col ] || set -- "$@" set -p -t "$p" @zen_col "$c" \;
+done <<EOF
+$out
+EOF
+[ $# = 0 ] || tmux "$@"
+out=${out##*
+}
 case $out in
 skip | same) exit 0 ;;
 "spacers "*)
@@ -148,8 +177,7 @@ skip | same) exit 0 ;;
     n=${out#spacers }
     while [ "$n" -gt 0 ]; do
         s=$(tmux split-window -h -d -P -F '#{pane_id}' -t "$win" -l 2 'sleep 2147483647') || exit 0
-        tmux set -p -t "$s" @zen_spacer 1
-        tmux set -p -t "$s" pane-border-format ''
+        tmux set -p -t "$s" @zen_spacer 1 \; set -p -t "$s" pane-border-format ''
         n=$((n - 1))
     done
     # shellcheck disable=SC2086

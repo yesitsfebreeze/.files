@@ -16,6 +16,8 @@
 # laptop; the upgrade is a PAM helper that reads it from stdin.
 # Keys never end this (Ctrl+C, Ctrl+\, Ctrl+Z); a hangup does: the window is
 # gone, and the reattach hook locks the next client.
+# Windows has no password check a script can call: lock the PC itself instead.
+[ "${OS-}" = Windows_NT ] && exec rundll32.exe user32.dll,LockWorkStation
 trap '' INT QUIT TSTP
 tmux set -g @locked 1 2>/dev/null
 

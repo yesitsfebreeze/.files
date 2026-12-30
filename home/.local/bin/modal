@@ -19,11 +19,19 @@ w=$((cw * 90 / 100)) h=$((ch * hp / 100)) y=$(((ch - 1) / 2 + ch * 85 / 100 / 2)
 # alternate screen and a `clear` that only homes the cursor, so attach draws over
 # the snapshot below instead of blanking it.
 m="tmux -L modal -f /dev/null"
+# Native Windows tmux runs commands with the ComSpec and SHELL it starts under: sh
+# for the server, the real ones back for the picker. TRAP: Git's sh renames it COMSPEC, and
+# exporting ComSpec beside that leaves two, of which tmux reads the wrong one.
+comspec=
+if [ "${OS-}" = Windows_NT ]; then
+    comspec="export COMSPEC='C:/Windows/System32/cmd.exe' SHELL='${SHELL-}'; "
+    export COMSPEC='C:/Program Files/Git/usr/bin/sh.exe' SHELL='C:/Program Files/Git/usr/bin/sh.exe'
+fi
 # The blank margin is this window's own chrome: a header row, the status line and
 # a one-column spacer pane on each side.
 # TRAP: extended-keys here too, or the picker gets a bare dot for ctrl-.
 $m new-session -d -s "$s" -x "$w" -y $((h - 1)) -c "$dir" \
-    "export TMUX='$TMUX' TV_ALL_ORIGIN='$origin' TV_ALL_CLIENT='$client'; $cmd" \; \
+    "${comspec}export TMUX='$TMUX' TV_ALL_ORIGIN='$origin' TV_ALL_CLIENT='$client'; $cmd" \; \
     set -t "$s" key-table none \; set -t "$s" prefix None \; \
     set -t "$s" status-style default \; set -t "$s" status-format[0] '' \; \
     set -w -t "$s" pane-border-status top \; set -w -t "$s" pane-border-format '' \; \

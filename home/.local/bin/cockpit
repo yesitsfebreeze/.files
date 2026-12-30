@@ -18,7 +18,7 @@ mkdir -p "$cache"
 compiled=$(mktemp "$cache/cockpit.XXXXXX")
 trap 'rm -f "$compiled"' EXIT
 # Before touching the server: malformed JSON keeps the working menu.
-jq -r --arg arrows "$(tmux list-keys -T jump | awk '$4 ~ /^((S-|M-)?(Up|Down|Left|Right))$/')" '
+jq -r --arg os "${OS-}" --arg arrows "$(tmux list-keys -T jump | awk '$4 ~ /^((S-|M-)?(Up|Down|Left|Right))$/')" '
 def q: "\"" + gsub("(?<c>[\\\\\"$])"; "\\\(.c)") + "\"";
 def click($key): "#[range=user|\($key)]" + . + "#[norange]";
 def table: "cockpit" + (if . == "" then "" else "-" + . end);
@@ -27,7 +27,8 @@ def action:
     elif .popup then "run-shell -b " + ("~/.local/bin/modal \u0027#{client_name}\u0027 \u0027#{pane_id}\u0027 \u0027#{E:@cwd}\u0027 \u0027" + .popup + "\u0027" +
         (if .border then " border" else "" end) + (if .height then " h=\(.height)" else "" end) | q)
     elif .shell then "send-keys -Fl -- " + (.shell | q) + " ; send-keys Enter"
-    elif .wezterm then "run-shell " + ("printf \u0027\\033]1337;SetUserVar=wez=" + (.wezterm | @base64) + "\\007\u0027 > #{client_tty}" | q)
+    elif .wezterm then "run-shell " + ("printf \u0027\\033]1337;SetUserVar=wez=" + (.wezterm | @base64) + "\\007\u0027 " +
+        (if $os == "Windows_NT" then "| ~/.local/bin/tmux-paint" else "> #{client_tty}" end) | q)
     else "" end;
 . as $menu | to_entries | map(. + {action: (.value | action)}) as $rows |
 ([""] + [$rows[] | select(.action == "") | .key]) as $paths |

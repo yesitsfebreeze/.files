@@ -32,6 +32,6 @@ enter = "actions:edit"
 
 [actions.edit]
 description = "Open the manual page in the editor at that line"
-command = "${EDITOR:-nvim} '+{strip_ansi|split:\\::1}' \"$HOME/{strip_ansi|split:\\::0}\""
-shell = "bash"
+command = "^$env.EDITOR '+{strip_ansi|split:\\::1}' ($nu.home-dir | path join '{strip_ansi|split:\\::0}')"
+shell = "nu"
 mode = "execute"

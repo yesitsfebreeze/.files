@@ -102,7 +102,7 @@ done < "$yaml"
 tbg="${XDG_STATE_HOME:-$HOME/.local/state}/wezterm/theme-bg"
 if [[ "$mode" != --preview ]]; then
     [[ -f "$tbg" ]] && IFS= read -r oldbg < "$tbg"
-    [[ "${oldbg:-}" == "$base00" ]] || printf '%s\n' "$base00" > "$tbg" 2>/dev/null
+    [[ "${oldbg:-}" == "$base00" ]] || { mkdir -p "${tbg%/*}"; printf '%s\n' "$base00" > "$tbg"; }
 fi
 
 # The inactive panes' foreground, blended 45% into the background. A COLOUR: tmux
@@ -150,9 +150,15 @@ seq+="$E]1337;SetUserVar=bg=$(printf '%s' "$base00" | base64)$ST"
 pt="${E}Ptmux;${seq//$E/$E$E}${E}\\"
 sock=(); [[ -n "${TMUX:-}" ]] && sock=(-S "${TMUX%%,*}")
 src=(); [[ -n "$CONF" ]] && src=(source-file "$CONF" \;)
+if [[ "${OS-}" == Windows_NT ]]; then
+    # No pane tty there: tmux-paint reaches the terminal itself.
+    [[ -z "$CONF" ]] || tmux "${sock[@]}" source-file "$CONF" 2>/dev/null
+    printf '%s' "$seq" | "$HOME/.local/bin/tmux-paint" 2>/dev/null
+else
 while IFS= read -r tty; do
     [[ "$tty" == /dev/* && -w "$tty" ]] && printf '%s' "$pt" > "$tty" 2>/dev/null
 done < <(tmux "${sock[@]}" "${src[@]}" list-clients -F '#{pane_tty}' 2>/dev/null | sort -u)
+fi
 
 # Omarchy's desktop follows. setsid: fzf kills its preview's process group.
 # THEME_DESKTOP=0 is Omarchy's own hook calling, the desktop has changed already.
