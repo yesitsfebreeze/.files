@@ -27,7 +27,8 @@ def _claude_share [root: path, name: string] {
 def _claude_profiles [] {
     let root = ($env.HOME | path join ".claude")
     if not ($root | path exists) { return [] }
-    glob ($root | path join "*" "settings.json")
+    # TRAP: in a glob a backslash escapes, and `path join` writes them on Windows.
+    glob $"($root | str replace -a '\' '/')/*/settings.json"
     | each {|p| $p | path dirname | path basename }
     | where {|p| $p != "default" }
     | sort

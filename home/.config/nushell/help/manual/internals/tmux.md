@@ -1006,6 +1006,15 @@ looks like random "unable to write index" errors that nothing points back at
 the bar). `#()` runs in the background and re-runs every `status-interval`, so
 a slow answer arrives late rather than freezing a redraw.
 
+**Windows has no `#()` at all.** Native tmux starts each job synchronously on its
+only thread, and any redraw in a new second starts them again. Copy mode redraws
+constantly, so with twelve panes selecting text froze every pane, for up to a
+second at a time. There `~/.local/bin/tmux-poll` runs `tmux-git`, `tmux-sys` and
+continuum's save outside the server and writes `@git` (per pane) and `@sys`, in
+one call and only on a change. Windows not on screen are refreshed once a minute.
+A config reload starts a new poller; the old one sees another pid in `@poll` and
+leaves.
+
 The **mode chip** is `@mode`, one nested conditional in precedence order:
 `@cockpit` (a global option the cockpit script sets around its popup — a
 user option does not redraw the bar, but the popup's open and close do,

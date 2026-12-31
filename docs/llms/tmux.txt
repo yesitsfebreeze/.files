@@ -82,7 +82,9 @@ cockpit (the F5 menu compiler), modal (the popup runner the cockpit invokes),
 tmux-main (session seeding — inside tmux the start dir comes from here,
 not env.nu), tmux-zen (zen mode: centres the active column between spacer
 panes, floats other columns), tmux-sys / tmux-panes / tmux-slot /
-tmux-relax / tmux-git (pane header bits; the header shows git state
+tmux-relax / tmux-git (pane header bits; on Windows tmux-poll runs
+tmux-git, tmux-sys and the continuum save outside the server, because native
+tmux starts each `#()` on its only thread and every redraw repeats it; the header shows git state
 because the prompt is gone the moment a full-screen tool takes over),
 tmux-claude-state / tmux-claude-resume (Claude session bits),
 tmux-agents (F5 0: agent panes by urgency, state read from the screen),

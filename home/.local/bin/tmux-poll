@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Windows: the git segments, gauges and autosave, polled outside the tmux server.
+
+Native tmux starts every `#()` on its only thread, and a redraw starts them again:
+selecting text froze all panes. This writes @git and @sys instead, only on a change.
+manual → internals/tmux, "The status bar".
+"""
+import os
+from pathlib import Path
+import subprocess
+import time
+
+BIN = Path(__file__).resolve().parent
+SAVE = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "tmux/plugins/tmux-continuum/scripts/continuum_save.sh"
+TICK = 5
+SLOW = 60  # autosave check, and the git state of windows not on screen
+SEP = "\x1f"
+MISSES = 4  # ticks without an answer: the server is gone, not still starting
+
+
+def run(*args, timeout=20):
+    try:
+        return subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8",
+                              errors="replace", timeout=timeout, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def script(path, *args):
+    result = run("sh", Path(path).as_posix(), *args)
+    return result.stdout.strip() if result and result.returncode == 0 else None
+
+
+def tick(slow):
+    """True: done. None: no panes to see. False: a newer poller owns the server."""
+    fields = ["#{@poll}", "#{pane_id}", "#{&&:#{window_active},#{session_attached}}", "#{E:@cwd}", "#{@git}", "#{@sys}"]
+    panes = run("tmux", "list-panes", "-a", "-F", SEP.join(fields))
+    if panes is None or panes.returncode:
+        return None
+    rows = [row.split(SEP) for row in panes.stdout.splitlines()]
+    rows = [row for row in rows if len(row) == len(fields)]
+    if not rows:
+        return None
+    if rows[0][0] != str(os.getpid()):
+        return False
+    git, commands = {}, []
+    for _, pane, visible, cwd, old, _ in rows:
+        if visible != "1" and not slow:
+            continue
+        if cwd not in git:
+            git[cwd] = script(BIN / "tmux-git", cwd)
+        if git[cwd] is not None and git[cwd] != old:
+            commands += ["set", "-pq", "-t", pane, "@git", git[cwd], ";"]
+    gauges = script(BIN / "tmux-sys")
+    if gauges and gauges != rows[0][5]:
+        commands += ["set", "-g", "@sys", gauges, ";"]
+    if commands:
+        run("tmux", *commands[:-1])  # one call, one redraw
+    if slow and SAVE.exists():
+        script(SAVE)
+    return True
+
+
+def main():
+    # The newest wins: a config reload replaces the running one.
+    claimed = lambda r: r is not None and r.returncode == 0
+    for _ in range(MISSES):
+        if claimed(run("tmux", "set", "-g", "@poll", str(os.getpid()))):
+            break
+        time.sleep(1)
+    else:
+        return
+    last, misses = float("-inf"), 0
+    while misses < MISSES:
+        start = time.monotonic()
+        slow = start - last >= SLOW
+        done = tick(slow)
+        if done is False:
+            return
+        misses = 0 if done else misses + 1
+        if done and slow:
+            last = start
+        time.sleep(max(1, TICK - (time.monotonic() - start)))
+
+
+if __name__ == "__main__":
+    main()

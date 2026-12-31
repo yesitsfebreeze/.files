@@ -527,7 +527,7 @@ THE PROFILE MODEL, AND WHY THE MACHINERY BELOW IS DORMANT (R3). A login profile 
 def _claude_profiles [] {
 ```
 
-_claude_profiles — the subdir profile names: [] when ~/.claude does not exist, else the basenames of subdirs carrying a settings.json, sorted, `default` filtered out (the top-level ~/.claude is always offered as "default" by the picker). Claude's own internal dirs (projects, sessions, cache…) never carry a settings.json, so they self-filter.
+_claude_profiles — the subdir profile names: [] when ~/.claude does not exist, else the basenames of subdirs carrying a settings.json, sorted, `default` filtered out (the top-level ~/.claude is always offered as "default" by the picker). Claude's own internal dirs (projects, sessions, cache…) never carry a settings.json, so they self-filter. TRAP: a backslash escapes in a `glob` pattern and `path join` writes backslashes on Windows, so the pattern is built with slashes; otherwise `cc` fails with "failed to parse glob expression". pass.nu does the same.
 
 Detection is by settings.json, NOT the credentials file: on macOS Claude keeps credentials in the login Keychain (service "Claude Code-credentials" plus a per-CLAUDE_CONFIG_DIR hashed entry), so no per-profile credentials file is ever written — the old check found nothing and the picker came up empty on Mac. settings.json is seeded by _claude_share for every profile and works on both Linux (file creds) and macOS (Keychain).
 

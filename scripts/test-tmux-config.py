@@ -124,7 +124,7 @@ class Config(unittest.TestCase):
         self.bin.mkdir(parents=True)
         if not WINDOWS:
             (self.bin / 'tmux').symlink_to(BINARY)
-        for name in ['cockpit', 'tmux-zen', 'tmux-copy-open-link', *(['tmux-paint'] if WINDOWS else [])]:
+        for name in ['cockpit', 'tmux-zen', 'tmux-copy-open-link', *(['tmux-paint', 'tmux-poll', 'tmux-git', 'tmux-sys'] if WINDOWS else [])]:
             shutil.copy2(SOURCE / '.local/bin' / name, self.bin / name)
         self.conf = self.home / '.config/tmux'
         shutil.copytree(SOURCE / '.config/tmux', self.conf)
@@ -424,6 +424,32 @@ class Config(unittest.TestCase):
         self.client.pump(.3)
         self.assertEqual(self.tmux('display', '-p', '-t', pane, '#{pane_bg}'), 'terminal')
         self.assertNotRegex(self.client.output, rb'48[;:]2[;:]+41[;:]40[;:]40')
+
+    def test_windows_server_starts_no_jobs(self):
+        # Each `#()` blocks the native server's only thread, and a redraw repeats it.
+        if not WINDOWS:
+            self.skipTest('jobs do not block elsewhere')
+        self.tmux('source-file', str(self.conf / 'tmux.conf'))
+        for scope, option in [('-gv', 'status-left'), ('-gv', 'status-right'), ('-gwv', 'pane-border-format')]:
+            self.assertNotIn('#(', self.tmux('show', scope, option))
+        repo = self.home / 'repo'
+        subprocess.run(['git', 'init', '-q', '-b', 'polled', str(repo)], check=True)
+        subprocess.run(['git', '-C', str(repo), '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q',
+                        '--allow-empty', '-m', 'x'], check=True)
+        pane = self.tmux('split-window', '-P', '-F', '#{pane_id}', '-t', 'check', '-c', posix(repo), '/bin/cat')
+        def until(predicate):
+            end = time.monotonic() + 20
+            while not predicate():
+                self.assertLess(time.monotonic(), end, 'tmux-poll wrote nothing')
+                time.sleep(.2)
+        until(lambda: self.tmux('show', '-pqv', '-t', pane, '@git').startswith('polled'))
+        until(lambda: 'cpu' in self.tmux('show', '-gqv', '@sys'))
+        # A reload leaves one poller, the newer.
+        first = self.tmux('show', '-gv', '@poll')
+        self.tmux('source-file', str(self.conf / 'tmux.conf'))
+        until(lambda: self.tmux('show', '-gv', '@poll') != first)
+        until(lambda: first not in subprocess.run(['tasklist', '/fi', f'pid eq {first}', '/fo', 'csv', '/nh'],
+                                                  capture_output=True, encoding='utf-8', errors='replace').stdout)
 
     def test_native_pane_count(self):
         self.tmux('new-session', '-d', '-s', 'other', '/bin/cat')
